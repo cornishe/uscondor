@@ -1,0 +1,372 @@
+/**
+ * The public page, rendered to static HTML. Pure: the Worker supplies data,
+ * this returns strings. No framework, one small script for chart hover.
+ */
+import { type ChartPoint, renderChart } from "./chart.js";
+
+export interface DayRow {
+  date: string;
+  condor: string;
+  raw: number;
+  status: "reconstructed" | "published";
+}
+
+export interface MonthRow {
+  month: string;
+  /** Month-end value: T(M), unrounded, and as published. */
+  raw: number;
+  condor: string;
+  cpiRefMonth: string;
+  cpiValue: number;
+  status: "reconstructed" | "published";
+}
+
+export interface YearRow {
+  year: number;
+  condor: string; // January 1
+  raw: number;
+}
+
+export interface Revision {
+  refMonth: string;
+  oldValue: number;
+  newValue: number;
+  detectedAt: string;
+}
+
+export interface SiteInput {
+  today: string;
+  generatedAt: string;
+  environment: string;
+  /** Daily values from 30 days before today through the last published date. */
+  days: DayRow[];
+  /** Every month from 1913-01 through the last published month. */
+  months: MonthRow[];
+  years: YearRow[];
+  revisions: Revision[];
+  launchDate: string | null;
+  repoUrl: string;
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function longDate(d: string, weekday = false): string {
+  const dt = new Date(`${d}T12:00:00Z`);
+  const s = `${MONTHS[dt.getUTCMonth()]} ${dt.getUTCDate()}, ${dt.getUTCFullYear()}`;
+  return weekday ? `${WEEKDAYS[dt.getUTCDay()]}, ${s}` : s;
+}
+
+function shortDate(d: string): string {
+  const dt = new Date(`${d}T12:00:00Z`);
+  return `${MONTHS[dt.getUTCMonth()]!.slice(0, 3)} ${dt.getUTCDate()}`;
+}
+
+const monthName = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+
+function pct(a: number, b: number): string {
+  const p = (b / a - 1) * 100;
+  const s = p.toFixed(2);
+  return p > 0 ? `+${s}%` : p < 0 ? `−${s.slice(1)}%` : "0.00%";
+}
+
+const dollars = (n: number) =>
+  "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export interface LatestJson {
+  date: string;
+  condor: string;
+  status: string;
+  formula_version: number;
+  cpi_ref_month: string;
+  cpi_value: number;
+  scheduled: { date: string; condor: string }[];
+  generated_at: string;
+}
+
+export function latestJson(input: SiteInput): LatestJson {
+  const today = input.days.find((d) => d.date === input.today);
+  if (!today) throw new Error(`No value for ${input.today}`);
+  const month = input.months.find((m) => m.month === input.today.slice(0, 7))!;
+  return {
+    date: today.date,
+    condor: today.condor,
+    status: today.status,
+    formula_version: 1,
+    cpi_ref_month: month.cpiRefMonth,
+    cpi_value: month.cpiValue,
+    scheduled: input.days.filter((d) => d.date > input.today).map((d) => ({ date: d.date, condor: d.condor })),
+    generated_at: input.generatedAt,
+  };
+}
+
+export function renderPage(input: SiteInput): string {
+  const today = input.days.find((d) => d.date === input.today);
+  if (!today) throw new Error(`No value for ${input.today}`);
+  const past = input.days.filter((d) => d.date <= input.today).slice(-30).reverse();
+  const ahead = input.days.filter((d) => d.date > input.today);
+  const lastScheduled = ahead.at(-1)?.date ?? input.today;
+  const tomorrow = ahead[0];
+  const curMonth = input.today.slice(0, 7);
+  const monthIdx = input.months.findIndex((m) => m.month === curMonth);
+  const recentMonths = input.months.slice(Math.max(1, monthIdx - 11), monthIdx + 1).reverse();
+  const nextMonth = input.months[monthIdx + 1];
+  const chartPoints: ChartPoint[] = input.months
+    .slice(0, monthIdx)
+    .map((m) => ({ month: m.month, value: m.raw, label: m.condor }));
+  const firstYear = input.years[0]!.year;
+  const purchasing = (1 / today.raw) * 100;
+  const staging = input.environment !== "production";
+  const allReconstructed = input.launchDate === null || input.today < input.launchDate;
+
+  const row = (d: DayRow, cls = "") =>
+    `<tr${cls ? ` class="${cls}"` : ""}><th scope="row">${esc(shortDate(d.date))}</th><td>${d.condor}</td></tr>`;
+
+  const yearRows = [...input.years]
+    .reverse()
+    .map(
+      (y) =>
+        `<tr><th scope="row">${y.year}</th><td>${y.condor}</td><td>${dollars(today.raw / y.raw)}</td></tr>`,
+    )
+    .join("");
+
+  const monthRows = recentMonths
+    .map((m) => {
+      const i = input.months.indexOf(m);
+      const prev = input.months[i - 1]!;
+      return `<tr><th scope="row">${esc(monthName(m.month))}</th><td>${m.condor}</td><td>${pct(prev.raw, m.raw)}</td><td>${esc(monthName(m.cpiRefMonth))}</td></tr>`;
+    })
+    .join("");
+
+  const revisions = input.revisions.length
+    ? `<p>BLS has changed these values after Condor recorded them. As the specification requires, Condor keeps the value it first recorded.</p>
+<table class="plain"><thead><tr><th scope="col">CPI month</th><th scope="col">Recorded</th><th scope="col">BLS now</th><th scope="col">Noticed</th></tr></thead><tbody>${input.revisions
+        .map(
+          (r) =>
+            `<tr><th scope="row">${esc(monthName(r.refMonth))}</th><td>${r.oldValue}</td><td>${r.newValue}</td><td>${esc(longDate(r.detectedAt.slice(0, 10)))}</td></tr>`,
+        )
+        .join("")}</tbody></table>`
+    : `<p>BLS has not changed any value Condor has recorded. If it ever does, the change will be listed here, and Condor will keep the value it first recorded.</p>`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Condor: 1 Condor = $${today.condor} on ${esc(longDate(input.today))}</title>
+<meta name="description" content="Condor is an open, daily inflation-indexed unit of account for the United States, modeled on Chile's UF. 1 Condor was $1 on January 1, 1913.">
+${staging ? '<meta name="robots" content="noindex">' : ""}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,300..800;1,400&display=swap" rel="stylesheet">
+<link rel="alternate" type="application/json" href="/data/latest.json">
+<style>
+:root {
+  color-scheme: light;
+  --paper: #fbfbf9;
+  --ink: #1c2333;
+  --ink-2: #5b6472;
+  --rule: #dfe2e6;
+  --wash: #f0f2f1;
+  --green: #0a7d63;
+  --green-text: #0a6e57;
+  --focus: #0a7d63;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #151a21;
+    --ink: #e8ebee;
+    --ink-2: #9aa3ad;
+    --rule: #2b323c;
+    --wash: #1b222b;
+    --green: #2fae86;
+    --green-text: #4cc29c;
+    --focus: #4cc29c;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.0625rem/1.55 "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+a { color: var(--green-text); text-underline-offset: 0.18em; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 2px; }
+.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem; }
+
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 1.5rem 0 0; flex-wrap: wrap; }
+.brand { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
+.top nav { display: flex; gap: 1.25rem; font-size: 0.9375rem; }
+.top nav a { color: var(--ink-2); text-decoration: none; }
+.top nav a:hover { color: var(--ink); text-decoration: underline; }
+.banner { margin: 1rem 0 0; padding: 0.6rem 0.9rem; background: var(--wash); border-left: 3px solid var(--green); font-size: 0.9375rem; color: var(--ink-2); }
+
+.hero { padding: clamp(3rem, 9vw, 6.5rem) 0 clamp(2.5rem, 6vw, 4rem); }
+.equation { margin: 0; font-weight: 300; font-size: clamp(2.25rem, 7.2vw, 6.25rem); line-height: 1; letter-spacing: -0.035em; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.28em; }
+.equation .value { font-weight: 750; letter-spacing: -0.045em; }
+.equation .eq { color: var(--ink-2); }
+.asof { margin: 1.25rem 0 0; font-size: 1.1875rem; color: var(--ink-2); }
+.asof strong { color: var(--ink); font-weight: 600; }
+.lede { margin: 2rem 0 0; max-width: 40rem; font-size: 1.1875rem; line-height: 1.6; }
+.ahead { margin: 2.25rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem 2.5rem; font-size: 0.9375rem; color: var(--ink-2); }
+.ahead b { display: block; font-size: 1.375rem; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+
+section { padding: 3rem 0; border-top: 1px solid var(--rule); }
+h2 { margin: 0 0 0.5rem; font-size: 1.5rem; line-height: 1.25; font-weight: 650; letter-spacing: -0.015em; }
+h3 { margin: 0 0 0.75rem; font-size: 1.0625rem; font-weight: 650; }
+.sub { margin: 0 0 1.75rem; color: var(--ink-2); max-width: 42rem; }
+p { max-width: 42rem; }
+
+.chart { margin: 0; position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart svg.narrow { display: none; }
+@media (max-width: 40rem) { .chart svg.wide { display: none; } .chart svg.narrow { display: block; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.chart .grid { stroke: var(--rule); stroke-width: 1; }
+.chart .axis { stroke: var(--ink-2); stroke-width: 1; opacity: 0.6; }
+.chart .tick { fill: var(--ink-2); font-size: var(--tick); }
+.chart .line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .now { fill: var(--green); stroke: var(--paper); stroke-width: 2; }
+.chart .now-label { fill: var(--ink); font-size: calc(var(--tick) + 2px); font-weight: 650; }
+.chart .hover { display: none; pointer-events: none; }
+.chart .cross { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart .dot { fill: var(--green); stroke: var(--paper); stroke-width: 2; }
+.chart .hit { fill: transparent; cursor: crosshair; }
+.chart .tip { position: absolute; transform: translate(-50%, calc(-100% - 14px)); background: var(--ink); color: var(--paper); font-size: 0.875rem; padding: 0.35rem 0.6rem; border-radius: 4px; white-space: nowrap; pointer-events: none; }
+.chart figcaption { margin-top: 0.75rem; font-size: 0.875rem; color: var(--ink-2); }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 2.5rem 4rem; align-items: start; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
+th, td { padding: 0.4rem 0; text-align: right; border-bottom: 1px solid var(--rule); }
+th:first-child { text-align: left; font-weight: 400; }
+thead th { font-weight: 600; color: var(--ink-2); font-size: 0.8125rem; border-bottom-color: var(--ink-2); vertical-align: bottom; }
+td + td, th + th { padding-left: 1rem; }
+tr.today th, tr.today td { font-weight: 700; color: var(--ink); }
+tr.today th::after { content: " today"; font-weight: 400; color: var(--green-text); }
+.table-ahead td { color: var(--ink-2); }
+details { margin-top: 0.5rem; }
+summary { cursor: pointer; color: var(--green-text); font-weight: 600; padding: 0.5rem 0; }
+.years { max-width: 36rem; }
+
+.downloads { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.25rem 3rem; }
+.downloads a { font-weight: 600; }
+.downloads span { display: block; color: var(--ink-2); font-size: 0.9375rem; }
+
+.formula { margin: 1.5rem 0; padding: 1.25rem 1.5rem; background: var(--wash); border-radius: 6px; max-width: 42rem; font-size: 1.0625rem; }
+.formula p { margin: 0.35rem 0; }
+footer { padding: 2.5rem 0 4rem; border-top: 1px solid var(--rule); color: var(--ink-2); font-size: 0.875rem; }
+footer p { margin: 0.35rem 0; }
+@media (max-width: 40rem) {
+  body { font-size: 1rem; }
+  .ahead { gap: 1rem 1.75rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/">Condor</a>
+  <nav aria-label="Sections">
+    <a href="#history">History</a>
+    <a href="#data">Data</a>
+    <a href="#method">How it works</a>
+    <a href="${esc(input.repoUrl)}">Source code</a>
+  </nav>
+</header>
+${staging ? `<p class="banner">This is the ${esc(input.environment)} site, used for testing. Values here are not official.</p>` : ""}
+<main>
+<div class="hero">
+  <h1 class="equation"><span>1 Condor</span><span class="eq">=</span><span class="value">$${today.condor}</span></h1>
+  <p class="asof"><strong>${esc(longDate(input.today, true))}</strong>, New York time</p>
+  <p class="lede">Condor is a unit of account that keeps its purchasing power. It was worth $1.00 on January 1, 1913, and it grows with the Consumer Price Index, so a price set in Condor today buys the same in ten years. A dollar today buys what ${purchasing.toFixed(1)} cents bought in ${firstYear}.</p>
+  <div class="ahead" aria-label="Values set in advance">
+    ${tomorrow ? `<div>Tomorrow<b>$${tomorrow.condor}</b></div>` : ""}
+    <div>Set in advance through<b>${esc(longDate(lastScheduled))}</b></div>
+    ${nextMonth && ahead.some((d) => d.date.startsWith(nextMonth.month)) ? `<div>End of ${esc(MONTHS[Number(nextMonth.month.slice(5, 7)) - 1]!)}<b>$${nextMonth.condor}</b></div>` : ""}
+  </div>
+</div>
+
+<section id="history" aria-labelledby="h-history">
+  <h2 id="h-history">From $1 to $${today.condor.slice(0, today.condor.indexOf(".") + 3)}</h2>
+  <p class="sub">The dollar value of 1 Condor at the end of every month since ${firstYear}. Hover or tap for exact values.</p>
+  ${renderChart(chartPoints, { month: curMonth, value: today.raw, label: today.condor })}
+</section>
+
+<section aria-labelledby="h-days">
+  <h2 id="h-days">Daily values</h2>
+  <p class="sub">Each month's values are fixed by the 25th of the month before, so you can quote a price for any date in the coming weeks today.</p>
+  <div class="cols">
+    <div>
+      <h3>Coming up</h3>
+      ${ahead.length ? `<table class="table-ahead"><thead><tr><th scope="col">Date</th><th scope="col">1 Condor</th></tr></thead><tbody>${ahead.map((d) => row(d)).join("")}</tbody></table>` : `<p>The next month's values are published after the 25th.</p>`}
+    </div>
+    <div>
+      <h3>Last 30 days</h3>
+      <table><thead><tr><th scope="col">Date</th><th scope="col">1 Condor</th></tr></thead><tbody>${past.map((d) => row(d, d.date === input.today ? "today" : "")).join("")}</tbody></table>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-months">
+  <h2 id="h-months">Last 12 months</h2>
+  <p class="sub">Value on the last day of each month. Each month follows the CPI from two months earlier.</p>
+  <div class="years">
+  <table><thead><tr><th scope="col">Month</th><th scope="col">Month-end value</th><th scope="col">Change</th><th scope="col">CPI used</th></tr></thead><tbody>${monthRows}</tbody></table>
+  </div>
+</section>
+
+<section aria-labelledby="h-years">
+  <h2 id="h-years">Every year since ${firstYear}</h2>
+  <p class="sub">Value on January 1, and what a dollar from that day is worth in today's dollars.</p>
+  <div class="years">
+  <table><thead><tr><th scope="col">Year</th><th scope="col">1 Condor on Jan 1</th><th scope="col">$1 then, in today's dollars</th></tr></thead><tbody>${yearRows.split("</tr>").slice(0, 10).join("</tr>")}</tr></tbody></table>
+  <details><summary>Show all ${input.years.length} years</summary>
+  <table><thead><tr><th scope="col">Year</th><th scope="col">1 Condor on Jan 1</th><th scope="col">$1 then, in today's dollars</th></tr></thead><tbody>${yearRows}</tbody></table>
+  </details>
+  </div>
+</section>
+
+<section id="data" aria-labelledby="h-data">
+  <h2 id="h-data">Download the data</h2>
+  <p class="sub">Free to use for any purpose, no attribution required (CC0). Updated every day.</p>
+  <ul class="downloads">
+    <li><a href="/data/daily.csv">daily.csv</a><span>Every day since January 1, 1913, including values set in advance</span></li>
+    <li><a href="/data/monthly.csv">monthly.csv</a><span>First and last value of each month, with the CPI month used</span></li>
+    <li><a href="/data/yearly.csv">yearly.csv</a><span>January 1 of each year</span></li>
+    <li><a href="/data/latest.json">latest.json</a><span>Today's value and the scheduled values, for apps</span></li>
+    <li><a href="/data/checksums.txt">checksums.txt</a><span>SHA-256 of each file, to check your download</span></li>
+  </ul>
+</section>
+
+<section id="method" aria-labelledby="h-method">
+  <h2 id="h-method">How it works</h2>
+  <p>Condor follows the Consumer Price Index for All Urban Consumers (CPI-U), not seasonally adjusted, published monthly by the U.S. Bureau of Labor Statistics. It works like Chile's Unidad de Fomento: the value changes a little every day, so there are no jumps when new inflation data comes out.</p>
+  <div class="formula">
+    <p>At the end of each month, 1 Condor = CPI from two months earlier ÷ CPI for January 1913.</p>
+    <p>Within the month, the value grows by the same percentage every day to reach that target.</p>
+  </div>
+  <p>A month uses the latest CPI that BLS published by the 25th of the month before. If none was published in time, as in late 2025 when a government shutdown cancelled the October CPI, the value holds steady for that month and catches up the next. Once a value is published here it never changes.</p>
+  ${allReconstructed ? `<p>Values before Condor's public launch are reconstructed: calculated with the same formula from BLS history.</p>` : `<p>Values before ${esc(longDate(input.launchDate!))} are reconstructed: calculated with the same formula from BLS history. From that date on, every value was published here in advance.</p>`}
+  <p>The full rules are in the <a href="${esc(input.repoUrl)}/blob/main/SPEC.md">specification</a>.</p>
+  <h3 id="revisions">Changes by BLS</h3>
+  ${revisions}
+</section>
+</main>
+<footer>
+  <p>Condor is an independent open-source project. It is not affiliated with the U.S. government or the Bureau of Labor Statistics, and it is not financial advice.</p>
+  <p>Code under the Apache 2.0 license, data under CC0. <a href="${esc(input.repoUrl)}">${esc(input.repoUrl.replace("https://", ""))}</a></p>
+  <p>Page built ${esc(input.generatedAt.replace("T", " ").slice(0, 16))} UTC.</p>
+</footer>
+</div>
+</body>
+</html>
+`;
+}

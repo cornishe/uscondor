@@ -1,0 +1,71 @@
+name: audit-trail
+
+# Daily public record of what uscondor.org published. Downloads the data files,
+# verifies them against checksums.txt, and commits them to the `data` branch.
+# Git history then shows that published values never changed.
+on:
+  schedule:
+    - cron: "30 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: audit-trail
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Download published files
+        id: download
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/snap
+          for f in daily.csv monthly.csv yearly.csv checksums.txt latest.json; do
+            if ! curl -fsS --retry 3 -o "/tmp/snap/$f" "https://uscondor.org/data/$f"; then
+              echo "::notice::uscondor.org is not serving data/$f yet; nothing to record."
+              echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          done
+          (cd /tmp/snap && sha256sum -c checksums.txt)
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Check published values never changed
+        if: steps.download.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          if git fetch --depth=1 origin data 2>/dev/null; then
+            git show origin/data:published/daily.csv > /tmp/prev.csv
+            # Every earlier date must still have the same value (columns 1-2).
+            vals() { tail -n +2 "$1" | cut -d, -f1,2 | sort; }
+            missing=$(comm -23 <(vals /tmp/prev.csv) <(vals /tmp/snap/daily.csv) | wc -l)
+            if [ "$missing" -ne 0 ]; then
+              echo "::error::$missing previously published daily rows changed or disappeared"
+              comm -23 <(vals /tmp/prev.csv) <(vals /tmp/snap/daily.csv) | head -20
+              exit 1
+            fi
+          fi
+
+      - name: Commit to the data branch
+        if: steps.download.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse --verify -q origin/data >/dev/null; then
+            git checkout -B data origin/data
+          else
+            git checkout --orphan data && git rm -rfq .
+          fi
+          mkdir -p published && cp /tmp/snap/* published/
+          git add published
+          if git diff --cached --quiet; then echo "No changes today."; exit 0; fi
+          git commit -m "Published data as of $(jq -r .date published/latest.json)"
+          git push origin data

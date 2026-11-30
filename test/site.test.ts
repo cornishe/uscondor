@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { BASE_MONTH, Series, addMonths, applicableIndices, compareMonths, dailyValues, target } from "../src/engine/index.js";
+import { buildSiteInput, siteFiles } from "../src/site/build.js";
+
+// Synthetic series, 1913-01 through 2026-10, so values exist through 2026-12.
+const obs = [];
+for (let m = "1913-01", i = 0; compareMonths(m, "2026-10") <= 0; m = addMonths(m, 1), i++) obs.push({ refMonth: m, value: 10 * Math.pow(1.0025, i) });
+const series = new Series(obs);
+const values = dailyValues(series, BASE_MONTH, "2026-12").map((v) => ({ ...v, status: "reconstructed" as const }));
+const periods = applicableIndices(series, "2026-12").map((a) => ({ month: a.month, cpiRefMonth: a.refMonth, cpiValue: a.value, target: target(a, series) }));
+const args = { today: "2026-11-30", generatedAt: "2026-11-30T13:50:00Z", environment: "production", launchDate: null, repoUrl: "https://github.com/cornishe/uscondor", daily: values, periods, revisions: [] };
+
+describe("site", () => {
+  it("puts today's published value in the title, hero and latest.json", async () => {
+    const files = await siteFiles(buildSiteInput(args), null);
+    const html = files.find((f) => f.key === "index.html")!.body;
+    const today = values.find((v) => v.date === "2026-11-30")!.condor;
+    expect(html).toContain(`<title>Condor: 1 Condor = $${today} on November 30, 2026`);
+    expect(html).toContain(`<span class="value">$${today}</span>`);
+    const latest = JSON.parse(files.find((f) => f.key === "data/latest.json")!.body);
+    expect(latest).toMatchObject({ date: "2026-11-30", condor: today, cpi_ref_month: "2026-09" });
+    expect(latest.scheduled).toHaveLength(31);
+    expect(latest.scheduled[30]).toEqual({ date: "2026-12-31", condor: values.at(-1)!.condor });
+    expect(files.map((f) => f.key)).toEqual(["index.html", "data/latest.json"]);
+  });
+
+  it("writes CSVs and checksums only when asked", async () => {
+    const files = await siteFiles(buildSiteInput(args), values);
+    expect(files.map((f) => f.key)).toEqual(["index.html", "data/latest.json", "data/daily.csv", "data/monthly.csv", "data/yearly.csv", "data/checksums.txt"]);
+    const sums = files.find((f) => f.key === "data/checksums.txt")!.body.trim().split("\n");
+    expect(sums.map((l) => l.split("  ")[1])).toEqual(["daily.csv", "monthly.csv", "yearly.csv"]);
+  });
+
+  it("marks the staging site and keeps it out of search engines", async () => {
+    const html = (await siteFiles(buildSiteInput({ ...args, environment: "staging" }), null))[0]!.body;
+    expect(html).toContain('class="banner"');
+    expect(html).toContain('name="robots" content="noindex"');
+  });
+
+  it("lists BLS revisions when there are any", async () => {
+    const revisions = [{ refMonth: "2026-08", oldValue: 336.1, newValue: 336.2, detectedAt: "2026-11-12T13:45:00Z" }];
+    const html = (await siteFiles(buildSiteInput({ ...args, revisions }), null))[0]!.body;
+    expect(html).toContain("<th scope=\"row\">August 2026</th><td>336.1</td><td>336.2</td>");
+  });
+
+  it("refuses to build without a value for today", () => {
+
+    return expect(siteFiles(buildSiteInput({ ...args, today: "2027-02-01" }), null)).rejects.toThrow(/No value/);
+  });
+});
