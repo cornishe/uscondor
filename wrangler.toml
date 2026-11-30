@@ -1,0 +1,51 @@
+# Condor Worker. Production is the top level; staging is [env.staging].
+# Resource IDs are filled in by the `provision` workflow (see docs/OPERATIONS.md).
+name = "uscondor"
+main = "src/worker/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[triggers]
+# Daily, after the 08:30 ET BLS release (13:30 UTC in winter, 12:30 UTC in summer).
+crons = ["45 13 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "uscondor"
+database_id = "PROVISION_ME_PRODUCTION"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "RAW"
+bucket_name = "uscondor-raw"
+
+[[r2_buckets]]
+binding = "SITE"
+bucket_name = "uscondor-site"
+
+[vars]
+ENVIRONMENT = "production"
+
+[env.staging]
+name = "uscondor-staging"
+workers_dev = false
+
+[env.staging.triggers]
+crons = ["50 13 * * *"]
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "uscondor-staging"
+database_id = "PROVISION_ME_STAGING"
+migrations_dir = "migrations"
+
+[[env.staging.r2_buckets]]
+binding = "RAW"
+bucket_name = "uscondor-raw-staging"
+
+[[env.staging.r2_buckets]]
+binding = "SITE"
+bucket_name = "uscondor-site-staging"
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
