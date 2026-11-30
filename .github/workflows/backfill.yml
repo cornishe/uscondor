@@ -1,0 +1,56 @@
+name: backfill
+
+# One-off, manually triggered. Fetches the full CPI history and commits the raw
+# responses and the reconstructed Condor history to a new branch for review.
+on:
+  workflow_dispatch:
+    inputs:
+      start_year:
+        description: First year to fetch
+        default: "1913"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Check secrets are configured
+        env:
+          BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          missing=0
+          [ -n "$BLS_API_KEY" ] || { echo "::error::Secret BLS_API_KEY is not set"; missing=1; }
+          [ -n "$FRED_API_KEY" ] || { echo "::error::Secret FRED_API_KEY is not set"; missing=1; }
+          exit $missing
+
+      - name: Run backfill
+        env:
+          BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: npx tsx scripts/backfill.ts "${{ inputs.start_year }}"
+
+      - name: Publish report to the run summary
+        if: always()
+        run: '[ -f data/BACKFILL_REPORT.md ] && cat data/BACKFILL_REPORT.md >> "$GITHUB_STEP_SUMMARY" || true'
+
+      - name: Commit to a review branch
+        run: |
+          branch="data/backfill-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add data
+          git commit -m "Backfill: CPI history and reconstructed Condor values (run ${{ github.run_id }})"
+          git push origin "$branch"
+          echo "Pushed branch $branch" >> "$GITHUB_STEP_SUMMARY"
