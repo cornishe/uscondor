@@ -1,0 +1,396 @@
+/**
+ * The daily job (Phase 5). Runs on the Worker's cron.
+ *
+ * 1. Fetch recent CPI from BLS; store the raw response in R2 and log the pull.
+ * 2. Record new values (or send them to the review queue); log revisions.
+ * 3. Publish every month whose cutoff has passed, unless something blocks it.
+ * 4. Email a summary when anything happened that a person should know about.
+ */
+import {
+  type DailyValue,
+  type DateStr,
+  type Month,
+  type Observation,
+  Series,
+  addMonths,
+  applicableIndices,
+  cutoffDate,
+  dailyValues,
+  target,
+} from "../engine/index.js";
+import { BLS_API_URL, BLS_SERIES_ID, parseBlsResponse } from "../sources/bls.js";
+import { FRED_API_URL, FRED_SERIES_ID, parseFredResponse } from "../sources/fred.js";
+import { sendAlert } from "./email.js";
+import { afterOutage, monthsDue, newYorkDate, overdueRefMonth, reviewReasons } from "./rules.js";
+
+export interface Env {
+  DB: D1Database;
+  RAW: R2Bucket;
+  SITE: R2Bucket;
+  ALERT_EMAIL?: SendEmail;
+  ENVIRONMENT: string;
+  BLS_API_KEY?: string;
+  FRED_API_KEY?: string;
+  ALERT_EMAIL_TO?: string;
+  /** Overrides for local testing only. */
+  BLS_API_URL?: string;
+  FRED_API_URL?: string;
+}
+
+const USER_AGENT = "uscondor (+https://uscondor.org)";
+
+interface Pull {
+  id: number;
+  ok: boolean;
+  body?: string;
+}
+
+interface Report {
+  /** Something a person must act on. */
+  problems: string[];
+  /** Good news worth an email (a new month published, a new CPI value). */
+  news: string[];
+  /** Everything else, for the log. */
+  notes: string[];
+}
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Fetch with retries; store the raw body in R2 and log the pull either way. */
+async function pull(
+  env: Env,
+  source: "BLS" | "FRED",
+  url: string,
+  init: RequestInit,
+  description: string,
+  now: Date,
+): Promise<Pull> {
+  let status: number | null = null;
+  let body: string | undefined;
+  let error: string | null = null;
+  for (const delay of [0, 2_000, 8_000]) {
+    if (delay) await new Promise((r) => setTimeout(r, delay));
+    try {
+      const res = await fetch(url, { ...init, headers: { ...init.headers, "User-Agent": USER_AGENT } });
+      status = res.status;
+      body = await res.text();
+      if (res.ok) {
+        error = null;
+        break;
+      }
+      error = `HTTP ${res.status}`;
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  let ok = error === null && body !== undefined;
+  if (ok && source === "BLS") {
+    try {
+      parseBlsResponse(body!);
+    } catch (e) {
+      ok = false;
+      error = String(e);
+    }
+  }
+
+  let hash: string | null = null;
+  let key: string | null = null;
+  if (body !== undefined) {
+    hash = await sha256(body);
+    key = `pulls/${source.toLowerCase()}/${now.toISOString()}.json`;
+    await env.RAW.put(key, body, { customMetadata: { sha256: hash, request: description } });
+  }
+  const row = await env.DB.prepare(
+    "INSERT INTO source_pulls (source, request, fetched_at, http_status, sha256, r2_key, ok, error) " +
+      "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id",
+  )
+    .bind(source, description, now.toISOString(), status, hash, key, ok ? 1 : 0, error)
+    .first<{ id: number }>();
+  return { id: row!.id, ok, ...(ok ? { body: body! } : {}) };
+}
+
+async function loadObservations(db: D1Database): Promise<Observation[]> {
+  const { results } = await db
+    .prepare("SELECT ref_month, value, release_date FROM cpi_observations ORDER BY ref_month")
+    .all<{ ref_month: string; value: number; release_date: string | null }>();
+  return results.map((r) => ({
+    refMonth: r.ref_month,
+    value: r.value,
+    ...(r.release_date ? { releaseDate: r.release_date } : {}),
+  }));
+}
+
+async function getState(db: D1Database, key: string): Promise<string | null> {
+  const row = await db.prepare("SELECT value FROM state WHERE key = ?1").bind(key).first<{ value: string }>();
+  return row?.value ?? null;
+}
+
+function setState(db: D1Database, key: string, value: string, now: Date): D1PreparedStatement {
+  return db
+    .prepare(
+      "INSERT INTO state (key, value, updated_at) VALUES (?1, ?2, ?3) " +
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+    )
+    .bind(key, value, now.toISOString());
+}
+
+/** Step 2: record new CPI values, queue doubtful ones, log revisions. */
+async function recordNewValues(env: Env, blsPull: Pull, today: DateStr, lastOkDate: DateStr | null, now: Date, report: Report) {
+  const parsed = parseBlsResponse(blsPull.body!);
+  const recorded = new Map((await loadObservations(env.DB)).map((o) => [o.refMonth, o]));
+  let latest = [...recorded.values()].at(-1)!;
+  const outage = afterOutage(lastOkDate, today);
+  let fred: Map<Month, number> | null | undefined;
+
+  const getFred = async (): Promise<Map<Month, number> | null> => {
+    if (fred !== undefined) return fred;
+    if (!env.FRED_API_KEY) return (fred = null);
+    const u = new URL(env.FRED_API_URL ?? FRED_API_URL);
+    u.searchParams.set("series_id", FRED_SERIES_ID);
+    u.searchParams.set("file_type", "json");
+    u.searchParams.set("observation_start", `${Number(today.slice(0, 4)) - 1}-01-01`);
+    const description = `GET ${FRED_API_URL}?series_id=${FRED_SERIES_ID}&observation_start=${u.searchParams.get("observation_start")}`;
+    u.searchParams.set("api_key", env.FRED_API_KEY);
+    const p = await pull(env, "FRED", u.toString(), {}, description, now);
+    if (!p.ok) {
+      report.notes.push("FRED cross-check unavailable today (request failed).");
+      return (fred = null);
+    }
+    try {
+      return (fred = new Map(parseFredResponse(p.body!).map((x) => [x.refMonth, x.value])));
+    } catch (e) {
+      report.notes.push(`FRED cross-check unavailable: ${String(e)}`);
+      return (fred = null);
+    }
+  };
+
+  for (const v of [...parsed.values].sort((a, b) => (a.refMonth < b.refMonth ? -1 : 1))) {
+    const existing = recorded.get(v.refMonth);
+    if (existing) {
+      if (existing.value !== v.value) {
+        const seen = await env.DB.prepare(
+          "SELECT 1 FROM cpi_revisions WHERE ref_month = ?1 AND new_value = ?2",
+        )
+          .bind(v.refMonth, v.value)
+          .first();
+        if (!seen) {
+          await env.DB.prepare(
+            "INSERT INTO cpi_revisions (ref_month, old_value, new_value, pull_id, detected_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+          )
+            .bind(v.refMonth, existing.value, v.value, blsPull.id, now.toISOString())
+            .run();
+          report.problems.push(
+            `BLS now shows ${v.refMonth} = ${v.value}, but Condor recorded ${existing.value}. ` +
+              "Logged as a revision; Condor values are not changed (SPEC §6). Consider disclosing it on the site.",
+          );
+        }
+      }
+      continue;
+    }
+    if (v.refMonth <= latest.refMonth) continue; // A late fill-in of a skipped month: never used (SPEC §6).
+
+    const pending = await env.DB.prepare(
+      "SELECT 1 FROM review_queue WHERE ref_month = ?1 AND resolved_at IS NULL",
+    )
+      .bind(v.refMonth)
+      .first();
+    if (pending) {
+      report.problems.push(`CPI ${v.refMonth} = ${v.value} is still waiting in the review queue.`);
+      break;
+    }
+
+    const reasons = reviewReasons(latest, v);
+    if (outage) reasons.push(`first seen on ${today} after Condor missed pulls since ${lastOkDate}; confirm the BLS release date`);
+    const f = await getFred();
+    if (f) {
+      const fv = f.get(v.refMonth);
+      if (fv === undefined) report.notes.push(`FRED does not have ${v.refMonth} yet; cross-check skipped.`);
+      else if (fv !== v.value) reasons.push(`FRED shows ${fv}, BLS shows ${v.value}`);
+    }
+
+    if (reasons.length) {
+      await env.DB.prepare(
+        "INSERT INTO review_queue (ref_month, value, release_date, pull_id, reason, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+      )
+        .bind(v.refMonth, v.value, today, blsPull.id, reasons.join("; "), now.toISOString())
+        .run();
+      report.problems.push(
+        `CPI ${v.refMonth} = ${v.value} needs review: ${reasons.join("; ")}. ` +
+          "Resolve it with the `review` workflow in GitHub Actions.",
+      );
+      break; // Later months wait until this one is settled.
+    }
+
+    await env.DB.prepare(
+      "INSERT INTO cpi_observations (ref_month, value, release_date, pull_id, recorded_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+    )
+      .bind(v.refMonth, v.value, today, blsPull.id, now.toISOString())
+      .run();
+    report.news.push(`Recorded CPI-U for ${v.refMonth}: ${v.value} (first seen ${today}).`);
+    latest = { refMonth: v.refMonth, value: v.value, releaseDate: today };
+    recorded.set(v.refMonth, latest);
+  }
+
+  if (parsed.unavailable.length) {
+    for (const u of parsed.unavailable) {
+      if (u.refMonth > latest.refMonth) report.notes.push(`BLS lists ${u.refMonth} without a value: ${u.footnotes.join("; ")}`);
+    }
+  }
+}
+
+/** Step 3: publish every month whose cutoff has passed (SPEC §7). */
+async function publishDue(env: Env, today: DateStr, now: Date, report: Report) {
+  const last = await env.DB.prepare("SELECT month, target FROM periods ORDER BY month DESC LIMIT 1").first<{
+    month: string;
+    target: number;
+  }>();
+  if (!last) throw new Error("No periods in the database; seed it first");
+  const due = monthsDue(last.month, today);
+  if (!due.length) return;
+
+  const series = new Series(await loadObservations(env.DB));
+  const launch = await getState(env.DB, "launch_date");
+  const through = due.at(-1)!;
+  const applicable = new Map(applicableIndices(series, through).map((a) => [a.month, a]));
+
+  // Guard: the engine must reproduce what is already stored for the last month.
+  const lastA = applicable.get(last.month)!;
+  if (Math.abs(target(lastA, series) - last.target) > 1e-12) {
+    report.problems.push(
+      `Engine disagrees with stored target for ${last.month} (${target(lastA, series)} vs ${last.target}). Publishing stopped.`,
+    );
+    return;
+  }
+
+  for (const month of due) {
+    const blocking = await env.DB.prepare(
+      "SELECT ref_month FROM review_queue WHERE resolved_at IS NULL AND ref_month <= ?1 ORDER BY ref_month LIMIT 1",
+    )
+      .bind(addMonths(month, -2))
+      .first<{ ref_month: string }>();
+    if (blocking) {
+      report.problems.push(
+        `Publishing ${month} is on hold until CPI ${blocking.ref_month} is reviewed. ` +
+          "Values will be published as soon as it is resolved (SPEC §7.1).",
+      );
+      return;
+    }
+
+    const a = applicable.get(month)!;
+    const prev = applicable.get(addMonths(month, -1))!;
+    const values: DailyValue[] = dailyValues(series, month, month);
+    const status = (d: string) => (launch !== null && d >= launch ? "published" : "reconstructed");
+    const stmts: D1PreparedStatement[] = [
+      env.DB.prepare(
+        "INSERT INTO periods (month, cpi_ref_month, cpi_value, target, start_value, formula_version, status, computed_at) " +
+          "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+      ).bind(month, a.refMonth, a.value, target(a, series), target(prev, series), values[0]!.formulaVersion, status(`${month}-01`), now.toISOString()),
+      ...values.map((v) =>
+        env.DB.prepare(
+          "INSERT INTO daily_values (date, month, condor, raw, status, formula_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        ).bind(v.date, v.month, v.condor, v.raw, status(v.date), v.formulaVersion),
+      ),
+    ];
+    await env.DB.batch(stmts); // One transaction: the whole month or nothing.
+
+    const first = values[0]!;
+    const lastDay = values.at(-1)!;
+    const flat = a.refMonth === prev.refMonth;
+    report.news.push(
+      `Published ${month}: ${first.condor} on ${first.date} to ${lastDay.condor} on ${lastDay.date}, ` +
+        `using CPI ${a.refMonth} = ${a.value}` +
+        (flat ? `. No new CPI was published by ${cutoffDate(month)}, so ${month} is flat (SPEC §3).` : "."),
+    );
+  }
+}
+
+export async function runDaily(env: Env, now = new Date()): Promise<Report> {
+  const report: Report = { problems: [], news: [], notes: [] };
+  const today = newYorkDate(now);
+
+  try {
+    if (!env.BLS_API_KEY) throw new Error("BLS_API_KEY secret is not set");
+    const lastOk = await env.DB.prepare(
+      "SELECT max(fetched_at) AS at FROM source_pulls WHERE source = 'BLS' AND ok = 1",
+    ).first<{ at: string | null }>();
+    const lastOkDate = lastOk?.at ? newYorkDate(new Date(lastOk.at)) : null;
+
+    const year = Number(today.slice(0, 4));
+    const body = JSON.stringify({
+      seriesid: [BLS_SERIES_ID],
+      startyear: String(year - 1),
+      endyear: String(year),
+      registrationkey: env.BLS_API_KEY,
+    });
+    const blsPull = await pull(
+      env,
+      "BLS",
+      env.BLS_API_URL ?? BLS_API_URL,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body },
+      `POST ${BLS_API_URL} seriesid=${BLS_SERIES_ID} startyear=${year - 1} endyear=${year}`,
+      now,
+    );
+
+    if (!blsPull.ok) {
+      const since = lastOkDate ?? "never";
+      report.problems.push(`BLS request failed today (last success: ${since}). Nothing is published until a pull succeeds.`);
+    } else {
+      await recordNewValues(env, blsPull, today, lastOkDate, now, report);
+      // Publish only after a successful pull made after the cutoff, so a value
+      // BLS published in time is never missed because of our own outage (SPEC §7.1).
+      await publishDue(env, today, now, report);
+    }
+
+    const latest = await env.DB.prepare("SELECT max(ref_month) AS m FROM cpi_observations").first<{ m: string }>();
+    const overdue = latest?.m ? overdueRefMonth(latest.m, today) : null;
+    if (overdue && blsPull.ok) {
+      report.problems.push(
+        `CPI for ${overdue} has not been recorded yet (today is ${today}; cutoff is the 25th). ` +
+          "Check the BLS release schedule and whether a value is waiting in review.",
+      );
+    }
+  } catch (e) {
+    report.problems.push(`The daily job failed: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+  }
+
+  await notify(env, report, today, now);
+  return report;
+}
+
+/** Step 4: at most one email per distinct message per day. */
+async function notify(env: Env, report: Report, today: DateStr, now: Date) {
+  for (const n of report.notes) console.log(n);
+  if (!report.problems.length && !report.news.length) {
+    await setState(env.DB, "last_run", `${now.toISOString()} ok`, now).run();
+    return;
+  }
+  const subject = report.problems.length
+    ? `[Condor ${env.ENVIRONMENT}] Action needed: ${report.problems.length} issue(s)`
+    : `[Condor ${env.ENVIRONMENT}] ${report.news[0]!.split(":")[0]}`;
+  const body = [
+    report.problems.length ? `Needs attention:\n${report.problems.map((p) => `- ${p}`).join("\n")}` : "",
+    report.news.length ? `Updates:\n${report.news.map((p) => `- ${p}`).join("\n")}` : "",
+    report.notes.length ? `Notes:\n${report.notes.map((p) => `- ${p}`).join("\n")}` : "",
+    `Run at ${now.toISOString()} (${today} New York), environment ${env.ENVIRONMENT}.`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const digest = await sha256(report.problems.concat(report.news).join("\n"));
+  const lastSent = await getState(env.DB, "last_alert");
+  const stmts = [setState(env.DB, "last_run", `${now.toISOString()} ${report.problems.length ? "problems" : "ok"}`, now)];
+  if (lastSent !== `${today} ${digest}`) {
+    try {
+      if (await sendAlert(env.ALERT_EMAIL, env.ALERT_EMAIL_TO, subject, body, now)) {
+        stmts.push(setState(env.DB, "last_alert", `${today} ${digest}`, now));
+      }
+    } catch (e) {
+      console.error(`Sending alert failed: ${String(e)}\n${subject}\n${body}`);
+    }
+  }
+  await env.DB.batch(stmts);
+}

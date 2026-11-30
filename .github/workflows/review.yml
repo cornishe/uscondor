@@ -1,0 +1,107 @@
+name: review
+
+# Operator actions on the CPI record (SPEC §7.1, §10). Every action is logged in
+# D1; nothing here can change a recorded CPI value or a published Condor value.
+#   accept: record a value from the review queue (optionally with the true BLS release date)
+#   reject: close a review item without recording it
+#   record: enter a value BLS published that Condor failed to fetch (needs evidence)
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, production]
+        required: true
+      action:
+        type: choice
+        options: [accept, reject, record]
+        required: true
+      review_id:
+        description: "accept/reject: review queue id (from the alert email or list output)"
+        required: false
+      release_date:
+        description: "BLS release date YYYY-MM-DD (record: required; accept: only if different from first-seen date)"
+        required: false
+      ref_month:
+        description: "record: CPI reference month YYYY-MM"
+        required: false
+      value:
+        description: "record: CPI-U value as published by BLS"
+        required: false
+      evidence:
+        description: "record/reject: link to the BLS release or a short reason"
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  WRANGLER_SEND_METRICS: "false"
+  ENVIRONMENT: ${{ inputs.environment }}
+  ACTION: ${{ inputs.action }}
+  REVIEW_ID: ${{ inputs.review_id }}
+  RELEASE_DATE: ${{ inputs.release_date }}
+  REF_MONTH: ${{ inputs.ref_month }}
+  VALUE: ${{ inputs.value }}
+  EVIDENCE: ${{ inputs.evidence }}
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Validate inputs and build SQL
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          [ "$ENVIRONMENT" = production ] && echo "ENV_FLAG=--env=" >> "$GITHUB_ENV" || echo "ENV_FLAG=--env=staging" >> "$GITHUB_ENV"
+          [ -z "$RELEASE_DATE" ] || [[ "$RELEASE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || fail "release_date must be YYYY-MM-DD"
+          evidence=$(printf '%s' "$EVIDENCE" | tr -d '\r\n' | sed "s/'/''/g")
+          case "$ACTION" in
+            accept)
+              [[ "$REVIEW_ID" =~ ^[0-9]+$ ]] || fail "review_id is required"
+              rd=$([ -n "$RELEASE_DATE" ] && echo "'$RELEASE_DATE'" || echo "release_date")
+              echo "CHECK=SELECT count(*) AS n FROM review_queue WHERE id = $REVIEW_ID AND resolved_at IS NULL" >> "$GITHUB_ENV"
+              echo "SQL=INSERT INTO cpi_observations (ref_month, value, release_date, pull_id, recorded_at) SELECT ref_month, value, $rd, pull_id, '$now' FROM review_queue WHERE id = $REVIEW_ID AND resolved_at IS NULL; UPDATE review_queue SET resolved_at = '$now', resolution = 'accepted' WHERE id = $REVIEW_ID AND resolved_at IS NULL;" >> "$GITHUB_ENV"
+              ;;
+            reject)
+              [[ "$REVIEW_ID" =~ ^[0-9]+$ ]] || fail "review_id is required"
+              echo "CHECK=SELECT count(*) AS n FROM review_queue WHERE id = $REVIEW_ID AND resolved_at IS NULL" >> "$GITHUB_ENV"
+              echo "SQL=UPDATE review_queue SET resolved_at = '$now', resolution = 'rejected' WHERE id = $REVIEW_ID AND resolved_at IS NULL;" >> "$GITHUB_ENV"
+              ;;
+            record)
+              [[ "$REF_MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]] || fail "ref_month must be YYYY-MM"
+              [[ "$VALUE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || fail "value must be a positive number"
+              [ -n "$RELEASE_DATE" ] || fail "release_date is required for record"
+              [ -n "$evidence" ] || fail "evidence is required for record (link to the BLS release)"
+              echo "CHECK=SELECT count(*) AS n FROM cpi_observations HAVING max(ref_month) < '$REF_MONTH'" >> "$GITHUB_ENV"
+              echo "SQL=INSERT INTO source_pulls (source, request, fetched_at, http_status, sha256, r2_key, ok, error) VALUES ('MANUAL', 'Manual entry by ${{ github.actor }} (run ${{ github.run_id }}): $evidence', '$now', NULL, NULL, NULL, 1, NULL); INSERT INTO cpi_observations (ref_month, value, release_date, pull_id, recorded_at) VALUES ('$REF_MONTH', $VALUE, '$RELEASE_DATE', (SELECT max(id) FROM source_pulls WHERE source = 'MANUAL'), '$now');" >> "$GITHUB_ENV"
+              ;;
+          esac
+
+      - name: Check the action applies
+        run: |
+          n=$(npx wrangler d1 execute DB --remote "$ENV_FLAG" --json --command "$CHECK" | jq -r '.[0].results[0].n // 0')
+          [ "$n" -ge 1 ] || { echo "::error::Nothing to do: the review item is not open, or ref_month is not newer than the latest recorded month"; exit 1; }
+
+      - name: Apply
+        run: npx wrangler d1 execute DB --remote "$ENV_FLAG" --command "$SQL"
+
+      - name: Show the record
+        run: |
+          npx wrangler d1 execute DB --remote "$ENV_FLAG" --json --command \
+            "SELECT ref_month, value, release_date, recorded_at FROM cpi_observations ORDER BY ref_month DESC LIMIT 3" \
+            | jq '.[0].results' | tee -a "$GITHUB_STEP_SUMMARY"
+          npx wrangler d1 execute DB --remote "$ENV_FLAG" --json --command \
+            "SELECT id, ref_month, value, reason, resolution FROM review_queue ORDER BY id DESC LIMIT 5" \
+            | jq '.[0].results' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "The next scheduled run (13:45 or 18:45 UTC) publishes any months that were waiting." >> "$GITHUB_STEP_SUMMARY"
