@@ -1,0 +1,83 @@
+name: provision
+
+# One-off, manually triggered. Creates the D1 databases and R2 buckets for
+# staging and production (skipping any that exist), applies the schema, and
+# pushes a branch that records the database IDs in wrangler.toml.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Check secrets are configured
+        run: |
+          missing=0
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Secret CLOUDFLARE_API_TOKEN is not set"; missing=1; }
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::Secret CLOUDFLARE_ACCOUNT_ID is not set"; missing=1; }
+          exit $missing
+
+      - name: Create D1 databases and R2 buckets
+        run: |
+          set -euo pipefail
+          wrangler="$GITHUB_WORKSPACE/node_modules/.bin/wrangler"
+          # Run outside the repo so Wrangler never edits wrangler.toml itself.
+          cd "$(mktemp -d)"
+          for db in uscondor uscondor-staging; do
+            if "$wrangler" d1 list --json | jq -e --arg n "$db" '.[] | select(.name == $n)' > /dev/null; then
+              echo "D1 database $db already exists"
+            else
+              "$wrangler" d1 create "$db"
+            fi
+          done
+          for bucket in uscondor-raw uscondor-site uscondor-raw-staging uscondor-site-staging; do
+            if out=$("$wrangler" r2 bucket create "$bucket" 2>&1); then
+              echo "Created R2 bucket $bucket"
+            elif echo "$out" | grep -qi "already exists"; then
+              echo "R2 bucket $bucket already exists"
+            else
+              echo "$out"; exit 1
+            fi
+          done
+          list=$("$wrangler" d1 list --json)
+          prod=$(echo "$list" | jq -r '.[] | select(.name == "uscondor") | (.uuid // .id)')
+          staging=$(echo "$list" | jq -r '.[] | select(.name == "uscondor-staging") | (.uuid // .id)')
+          [ -n "$prod" ] && [ -n "$staging" ] || { echo "::error::Could not read D1 database IDs"; exit 1; }
+          cd "$GITHUB_WORKSPACE"
+          sed -i "s/PROVISION_ME_PRODUCTION/$prod/; s/PROVISION_ME_STAGING/$staging/" wrangler.toml
+          echo "Production D1: $prod" >> "$GITHUB_STEP_SUMMARY"
+          echo "Staging D1: $staging" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply schema
+        run: |
+          npx wrangler d1 migrations apply DB --remote --env staging
+          npx wrangler d1 migrations apply DB --remote --env=""
+
+      - name: Push a branch with the database IDs
+        run: |
+          if git diff --quiet wrangler.toml; then
+            echo "wrangler.toml already has the database IDs" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="infra/provisioned-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -am "Record D1 database IDs from provision run ${{ github.run_id }}"
+          git push origin "$branch"
+          echo "Pushed branch $branch" >> "$GITHUB_STEP_SUMMARY"
