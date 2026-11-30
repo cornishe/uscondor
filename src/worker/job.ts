@@ -22,6 +22,7 @@ import { BLS_API_URL, BLS_SERIES_ID, parseBlsResponse } from "../sources/bls.js"
 import { FRED_API_URL, FRED_SERIES_ID, parseFredResponse } from "../sources/fred.js";
 import { sendAlert } from "./email.js";
 import { afterOutage, monthsDue, newYorkDate, overdueRefMonth, reviewReasons } from "./rules.js";
+import { publishSite } from "./site.js";
 
 export interface Env {
   DB: D1Database;
@@ -308,11 +309,15 @@ async function publishDue(env: Env, today: DateStr, now: Date, report: Report) {
   }
 }
 
-export async function runDaily(env: Env, now = new Date()): Promise<Report> {
+/**
+ * The full daily run, or with `pullData: false` only a site rebuild (the
+ * just-after-midnight run that rolls "today" over on the page).
+ */
+export async function runDaily(env: Env, now = new Date(), { pullData = true } = {}): Promise<Report> {
   const report: Report = { problems: [], news: [], notes: [] };
   const today = newYorkDate(now);
 
-  try {
+  if (pullData) try {
     if (!env.BLS_API_KEY) throw new Error("BLS_API_KEY secret is not set");
     const lastOk = await env.DB.prepare(
       "SELECT max(fetched_at) AS at FROM source_pulls WHERE source = 'BLS' AND ok = 1",
@@ -355,6 +360,12 @@ export async function runDaily(env: Env, now = new Date()): Promise<Report> {
     }
   } catch (e) {
     report.problems.push(`The daily job failed: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+  }
+
+  try {
+    report.notes.push(await publishSite(env, now));
+  } catch (e) {
+    report.problems.push(`The website was not updated: ${e instanceof Error ? e.message : String(e)}`);
   }
 
   await notify(env, report, today, now);
