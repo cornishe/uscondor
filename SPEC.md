@@ -84,11 +84,22 @@ So V(M, D(M)) = T(M) exactly.
 
 ## 7. Publication and permanence
 
-- The values for month M are fixed at Cutoff(M) and MUST be published before 00:00 on day 1 of M. Users can therefore see every value for the coming month about a week in advance.
-- If, through an operational failure, the values for M have not been published by the start of M, month M MUST use A(M) = A(M−1) (flat), and the catch-up happens in M+1. This keeps every published value final even when Condor's own systems fail.
+- The values for month M are fixed at Cutoff(M) and SHOULD be published before 00:00 on day 1 of M. Users can therefore normally see every value for the coming month about a week in advance.
 - **Published values are permanent.** Once a daily value has been published, it MUST NOT be changed or deleted.
 
-### 7.1 Reconstructed and published values
+### 7.1 When Condor's own systems fail
+
+The values for month M are defined by what **BLS** published by Cutoff(M), not by what Condor happened to retrieve in time. If Condor's systems fail (an outage, a failed fetch, a bug), the values for M are still computed from A(M) as defined in §3, and are published as soon as the failure is fixed, including any days that have already passed. No value is changed, because no value was published for those days. Users never absorb the cost of a Condor outage.
+
+To use a value that Condor did not retrieve automatically, there MUST be evidence that BLS published it by Cutoff(M), such as the BLS news release and its release date, saved alongside the source data.
+
+### 7.2 When BLS publishes late
+
+If BLS publishes a value after Cutoff(M), it is not used for month M, even if it arrives before or during M. It is used for M+1, through the normal rule in §3.
+
+Applying a late value in the middle of a month would mean changing values that were already published in advance, and advance certainty is the main reason a unit like this is useful: a payment due on a given date has a known amount weeks ahead. The cost of waiting is bounded: Condor lags the CPI by about one month's inflation for about one month, and the catch-up is automatic.
+
+### 7.3 Reconstructed and published values
 
 - **Launch date** (to be set): the first date whose value is published live under this specification.
 - Values before the launch date are **reconstructed**: computed by this formula from the Series as retrieved at backfill time. BLS historical release dates are not reliably recorded, so the backfill assumes every value that exists in the Series was published before its cutoff. Months for which BLS published no value (for example, October 2025) are treated as missing.
@@ -123,7 +134,8 @@ These describe how the reference implementation behaves; they are not part of th
 - Retrieve the Series daily after the 08:30 ET BLS release time, retrying until the cutoff.
 - Before accepting a value: it must be positive, its reference month must be later than any recorded month, and the change from the previous recorded month must be within ±3% per month elapsed. Values that fail are held for manual review.
 - Cross-check each new value against FRED series `CPIAUCNS`. A mismatch is held for manual review.
-- If automated retrieval fails but BLS did publish before the cutoff, an operator may record the value manually, with a saved copy of the source, as long as it is before the start of the month (§7).
+- If automated retrieval fails but BLS did publish before the cutoff, an operator records the value manually, with a saved copy of the source and evidence of the BLS release date (§7.1).
+- Alert the operator if the expected value has not been retrieved within 3 days of the scheduled BLS release, so there is time to fix problems before the cutoff.
 
 ## 11. Data files
 
