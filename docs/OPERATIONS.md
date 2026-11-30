@@ -11,7 +11,7 @@ Actions; nobody deploys from a laptop.
 | D1 database | `uscondor` | `uscondor-staging` |
 | Raw source bucket (private) | `uscondor-raw` | `uscondor-raw-staging` |
 | Site bucket (public) | `uscondor-site` | `uscondor-site-staging` |
-| Daily cron (UTC) | 13:45 | 13:50 |
+| Daily cron (UTC) | 13:45, 18:45 (retry), 05:05 (site) | 13:50, 05:05 (site) |
 
 ## Required GitHub secrets
 
@@ -40,7 +40,7 @@ Storage Edit; Zone (uscondor.org) – Workers Routes Edit, DNS Edit, Cache Purge
 
 ## The daily job
 
-The Worker runs at 13:45 and 18:45 UTC (staging: 13:50 and 18:50). Each run:
+The Worker runs at 13:45 and 18:45 UTC (staging: 13:50 only; the free plan allows 5 cron schedules per account). Each run:
 
 1. Pulls the last two years of CPI-U from BLS. The raw response goes to the raw
    bucket under `pulls/bls/`, and every attempt is logged in `source_pulls`.

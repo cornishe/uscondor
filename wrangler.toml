@@ -37,7 +37,9 @@ name = "uscondor-staging"
 workers_dev = false
 
 [env.staging.triggers]
-crons = ["50 13 * * *", "50 18 * * *", "5 5 * * *"]
+# Cloudflare's free plan allows 5 cron schedules per account; production uses 3,
+# so staging runs once a day plus the midnight site rollover.
+crons = ["50 13 * * *", "5 5 * * *"]
 
 [[env.staging.send_email]]
 name = "ALERT_EMAIL"
