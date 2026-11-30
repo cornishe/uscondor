@@ -12,7 +12,7 @@ crons = ["45 13 * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "uscondor"
-database_id = "PROVISION_ME_PRODUCTION"
+database_id = "e91197a6-b0df-46f7-9c29-04f557eaccf9"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
@@ -36,7 +36,7 @@ crons = ["50 13 * * *"]
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "uscondor-staging"
-database_id = "PROVISION_ME_STAGING"
+database_id = "edc42d09-67f2-4996-bb62-0acc7cc3fc1e"
 migrations_dir = "migrations"
 
 [[env.staging.r2_buckets]]
