@@ -1,26 +1,17 @@
 /**
- * Condor Worker. Phase 4: infrastructure only. The scheduled handler records a
- * heartbeat so the cron, D1 binding and deploy pipeline can be verified end to
- * end. Phase 5 replaces it with the real daily job.
+ * Condor Worker entry point. The only trigger is the daily cron; the site is
+ * served as static files from R2, so the Worker never handles user requests.
  */
-export interface Env {
-  DB: D1Database;
-  RAW: R2Bucket;
-  SITE: R2Bucket;
-  ENVIRONMENT: string;
-  BLS_API_KEY?: string;
-  FRED_API_KEY?: string;
-}
+import { type Env, runDaily } from "./job.js";
+
+export type { Env };
 
 export default {
-  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    const now = new Date().toISOString();
-    await env.DB.prepare(
-      "INSERT INTO state (key, value, updated_at) VALUES ('heartbeat', ?1, ?1) " +
-        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-    )
-      .bind(now)
-      .run();
-    console.log(`[${env.ENVIRONMENT}] heartbeat ${now}`);
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      runDaily(env, new Date(controller.scheduledTime)).then((r) =>
+        console.log(`[${env.ENVIRONMENT}] done: ${r.problems.length} problem(s), ${r.news.length} update(s)`),
+      ),
+    );
   },
 } satisfies ExportedHandler<Env>;
