@@ -6,8 +6,9 @@ compatibility_date = "2026-11-01"
 workers_dev = false
 
 [triggers]
-# Twice daily, after the 08:30 ET BLS release; the second run retries anything that failed.
-crons = ["45 13 * * *", "45 18 * * *"]
+# Twice daily after the 08:30 ET BLS release (the second run retries anything
+# that failed), plus 05:05 UTC to roll the website over to the new day.
+crons = ["45 13 * * *", "45 18 * * *", "5 5 * * *"]
 
 [[d1_databases]]
 binding = "DB"
@@ -36,7 +37,7 @@ name = "uscondor-staging"
 workers_dev = false
 
 [env.staging.triggers]
-crons = ["50 13 * * *", "50 18 * * *"]
+crons = ["50 13 * * *", "50 18 * * *", "5 5 * * *"]
 
 [[env.staging.send_email]]
 name = "ALERT_EMAIL"

@@ -71,3 +71,30 @@ address. Without them the job still runs and logs alerts instead of emailing.
 | BLS published but Condor never fetched it | `record` with `ref_month`, `value`, `release_date`, and a link to the BLS release as `evidence` |
 
 Months that were waiting are published on the next scheduled run.
+
+## The website
+
+The Worker rebuilds the site on every run and writes it to the site bucket:
+`index.html`, `data/latest.json`, and, when a month is published, `data/daily.csv`,
+`data/monthly.csv`, `data/yearly.csv` and `data/checksums.txt`. A run at 05:05 UTC
+rolls the page over to the new day without contacting BLS. Visitors only download
+static files; they never touch D1 or the Worker.
+
+### One-time Cloudflare setup
+
+1. **Connect the domains.** R2 → `uscondor-site` → Settings → Custom Domains →
+   Connect Domain → `uscondor.org`. Then R2 → `uscondor-site-staging` → the same,
+   with `staging.uscondor.org`.
+2. **Serve the home page.** R2 has no index documents, so `/` must be rewritten
+   to `/index.html`: Rules → Create rule → URL Rewrite Rule. Name it
+   "Home page", match "Custom filter expression" `(http.request.uri.path eq "/")`,
+   then Path → Rewrite to → Static → `/index.html`. Leave the query unchanged.
+   One rule covers both domains.
+
+## Audit trail
+
+The `audit-trail` workflow runs daily at 15:30 UTC. It downloads the published
+files from uscondor.org, verifies them against `checksums.txt`, fails if any
+previously published date now has a different value, and commits the files to
+the `data` branch. The branch's history is the public record of what was published
+and when.
