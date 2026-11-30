@@ -356,6 +356,8 @@ ${staging ? `<p class="banner">This is the ${esc(input.environment)} site, used 
   <p>A month uses the latest CPI that BLS published by the 25th of the month before. If none was published in time, as in late 2025 when a government shutdown cancelled the October CPI, the value holds steady for that month and catches up the next. Once a value is published here it never changes.</p>
   ${allReconstructed ? `<p>Values before Condor's public launch are reconstructed: calculated with the same formula from BLS history.</p>` : `<p>Values before ${esc(longDate(input.launchDate!))} are reconstructed: calculated with the same formula from BLS history. From that date on, every value was published here in advance.</p>`}
   <p>The full rules are in the <a href="${esc(input.repoUrl)}/blob/main/SPEC.md">specification</a>.</p>
+  <h3 id="name">Why "Condor"</h3>
+  <p>Condor stands for CONstant DOllar Reference. In the open-source tradition of recursive names like GNU (GNU's Not Unix), it also stands for CONDOR's Our New Dollar Of Reference. And the Andean condor is on Chile's coat of arms, a nod to the Unidad de Fomento that inspired the project.</p>
   <h3 id="revisions">Changes by BLS</h3>
   ${revisions}
 </section>
