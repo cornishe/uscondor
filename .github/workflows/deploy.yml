@@ -24,6 +24,7 @@ env:
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
   BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
   FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+  ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
   WRANGLER_SEND_METRICS: "false"
 
 jobs:
@@ -56,6 +57,7 @@ jobs:
           npx wrangler deploy --env staging
           printf '%s' "$BLS_API_KEY" | npx wrangler secret put BLS_API_KEY --env staging
           printf '%s' "$FRED_API_KEY" | npx wrangler secret put FRED_API_KEY --env staging
+          if [ -n "$ALERT_EMAIL_TO" ]; then printf '%s' "$ALERT_EMAIL_TO" | npx wrangler secret put ALERT_EMAIL_TO --env staging; else echo "::warning::ALERT_EMAIL_TO is not set; alerts will only be logged"; fi
 
       - name: Deploy production
         if: steps.provisioned.outputs.ready == 'true'
@@ -64,3 +66,4 @@ jobs:
           npx wrangler deploy --env=""
           printf '%s' "$BLS_API_KEY" | npx wrangler secret put BLS_API_KEY --env=""
           printf '%s' "$FRED_API_KEY" | npx wrangler secret put FRED_API_KEY --env=""
+          if [ -n "$ALERT_EMAIL_TO" ]; then printf '%s' "$ALERT_EMAIL_TO" | npx wrangler secret put ALERT_EMAIL_TO --env=""; else echo "::warning::ALERT_EMAIL_TO is not set; alerts will only be logged"; fi
