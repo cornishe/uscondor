@@ -1,0 +1,65 @@
+[
+  {
+    "file": "bls-CUUR0000SA0-1913-1932.json",
+    "source": "BLS",
+    "request": "POST https://api.bls.gov/publicAPI/v2/timeseries/data/ seriesid=CUUR0000SA0 startyear=1913 endyear=1932",
+    "fetchedAt": "2026-11-30T20:13:23.301Z",
+    "httpStatus": 200,
+    "sha256": "afae3c9103e90b2d2088bb2948d93cc6ace5cc6493cd3d11c5af371c4deef773",
+    "bytes": 20549
+  },
+  {
+    "file": "bls-CUUR0000SA0-1933-1952.json",
+    "source": "BLS",
+    "request": "POST https://api.bls.gov/publicAPI/v2/timeseries/data/ seriesid=CUUR0000SA0 startyear=1933 endyear=1952",
+    "fetchedAt": "2026-11-30T20:13:24.713Z",
+    "httpStatus": 200,
+    "sha256": "a702e5820597b381d224a08a1225c8cdf75c86be892f35fa8d6f9ecfaac2ad1c",
+    "bytes": 20563
+  },
+  {
+    "file": "bls-CUUR0000SA0-1953-1972.json",
+    "source": "BLS",
+    "request": "POST https://api.bls.gov/publicAPI/v2/timeseries/data/ seriesid=CUUR0000SA0 startyear=1953 endyear=1972",
+    "fetchedAt": "2026-11-30T20:13:25.854Z",
+    "httpStatus": 200,
+    "sha256": "ac4492e751d6d63071c15c35eb0243e8ae57c36ad7e03e058931222a0c8de974",
+    "bytes": 20563
+  },
+  {
+    "file": "bls-CUUR0000SA0-1973-1992.json",
+    "source": "BLS",
+    "request": "POST https://api.bls.gov/publicAPI/v2/timeseries/data/ seriesid=CUUR0000SA0 startyear=1973 endyear=1992",
+    "fetchedAt": "2026-11-30T20:13:26.971Z",
+    "httpStatus": 200,
+    "sha256": "7898b50604c931c435b8deaf53d04ae0855b3949bc9264a6b5730a3f1988efa4",
+    "bytes": 20676
+  },
+  {
+    "file": "bls-CUUR0000SA0-1993-2012.json",
+    "source": "BLS",
+    "request": "POST https://api.bls.gov/publicAPI/v2/timeseries/data/ seriesid=CUUR0000SA0 startyear=1993 endyear=2012",
+    "fetchedAt": "2026-11-30T20:13:28.123Z",
+    "httpStatus": 200,
+    "sha256": "ea472851f34c2282959a6c497782c3bbb44eb1a3f1560a89a27252a79a3cb53c",
+    "bytes": 20947
+  },
+  {
+    "file": "bls-CUUR0000SA0-2013-2026.json",
+    "source": "BLS",
+    "request": "POST https://api.bls.gov/publicAPI/v2/timeseries/data/ seriesid=CUUR0000SA0 startyear=2013 endyear=2026",
+    "fetchedAt": "2026-11-30T20:13:29.246Z",
+    "httpStatus": 200,
+    "sha256": "3f6ffbb58798356a41c462eb24c93d83e57a4974b20d0b226748f4c112ed0176",
+    "bytes": 14841
+  },
+  {
+    "file": "fred-CPIAUCNS.json",
+    "source": "FRED",
+    "request": "GET https://api.stlouisfed.org/fred/series/observations?series_id=CPIAUCNS&file_type=json",
+    "fetchedAt": "2026-11-30T20:13:30.385Z",
+    "httpStatus": 200,
+    "sha256": "d4ce6ae40baf180cc38de678ce241a22fe045b3faca692a44cc28a56b3bbfffc",
+    "bytes": 131144
+  }
+]
