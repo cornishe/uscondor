@@ -24,6 +24,14 @@ describe("site", () => {
     expect(files.map((f) => f.key)).toEqual(["index.html", "data/latest.json"]);
   });
 
+  it("has the Ways to use section, linked from the menu, with today's example amounts", async () => {
+    const html = (await siteFiles(buildSiteInput(args), null))[0]!.body;
+    expect(html).toContain('<a href="#uses">Ways to use</a>');
+    expect(html).toContain('<section id="uses"');
+    const rent = (60 * values.find((v) => v.date === "2026-11-30")!.raw).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    expect(html).toContain(`costs <strong>$${rent}</strong> today`);
+  });
+
   it("writes CSVs and checksums only when asked", async () => {
     const files = await siteFiles(buildSiteInput(args), values);
     expect(files.map((f) => f.key)).toEqual(["index.html", "data/latest.json", "data/daily.csv", "data/monthly.csv", "data/yearly.csv", "data/checksums.txt"]);
