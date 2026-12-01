@@ -120,6 +120,10 @@ export function renderPage(input: SiteInput): string {
   const firstYear = input.years[0]!.year;
   const purchasing = (1 / today.raw) * 100;
   const staging = input.environment !== "production";
+  const RENT = 60;
+  const yearAgo = input.months[monthIdx - 12];
+  const rentNow = dollars(RENT * today.raw);
+  const rentThen = yearAgo ? dollars(RENT * yearAgo.raw) : null;
   const allReconstructed = input.launchDate === null || input.today < input.launchDate;
 
   const row = (d: DayRow, cls = "") =>
@@ -259,6 +263,22 @@ summary { cursor: pointer; color: var(--green-text); font-weight: 600; padding: 
 .downloads a { font-weight: 600; }
 .downloads span { display: block; color: var(--ink-2); font-size: 0.9375rem; }
 
+.uses-intro p { font-size: 1.0625rem; }
+.how { margin: 2rem 0; padding: 1.25rem 1.5rem; background: var(--wash); border-radius: 6px; max-width: 42rem; }
+.how h3 { margin-bottom: 0.4rem; }
+.how p { margin: 0.4rem 0; }
+.how .example strong { font-weight: 700; }
+.uses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0.5rem 3.5rem; margin: 2.5rem 0 1rem; }
+.uses > div { padding: 1.1rem 0 0.4rem; border-top: 1px solid var(--rule); }
+.uses h3 { margin-bottom: 0.35rem; }
+.uses p { margin: 0; color: var(--ink); }
+.clause { margin: 2.5rem 0 0; max-width: 42rem; }
+.clause blockquote { margin: 0; padding: 0.25rem 0 0.25rem 1.25rem; border-left: 3px solid var(--green); font-size: 1.0625rem; }
+.clause .note { margin: 0.6rem 0 0; font-size: 0.875rem; color: var(--ink-2); }
+.caution { margin: 2.5rem 0 0; max-width: 42rem; }
+.caution ul { margin: 0; padding-left: 1.2rem; }
+.caution li { margin: 0.5rem 0; }
+.caution li strong { font-weight: 650; }
 .formula { margin: 1.5rem 0; padding: 1.25rem 1.5rem; background: var(--wash); border-radius: 6px; max-width: 42rem; font-size: 1.0625rem; }
 .formula p { margin: 0.35rem 0; }
 footer { padding: 2.5rem 0 4rem; border-top: 1px solid var(--rule); color: var(--ink-2); font-size: 0.875rem; }
@@ -275,6 +295,7 @@ footer p { margin: 0.35rem 0; }
 <header class="top">
   <a class="brand" href="/">Condor</a>
   <nav aria-label="Sections">
+    <a href="#uses">Ways to use</a>
     <a href="#history">History</a>
     <a href="#data">Data</a>
     <a href="#method">How it works</a>
@@ -298,6 +319,65 @@ ${staging ? `<p class="banner">This is the ${esc(input.environment)} site, used 
   <h2 id="h-history">From $1 to $${today.condor.slice(0, today.condor.indexOf(".") + 3)}</h2>
   <p class="sub">The dollar value of 1 Condor at the end of every month since ${firstYear}. Hover or tap for exact values.</p>
   ${renderChart(chartPoints, { month: curMonth, value: today.raw, label: today.condor })}
+</section>
+
+<section id="uses" aria-labelledby="h-uses">
+  <h2 id="h-uses">Ways to use Condor</h2>
+  <p class="sub">Set an amount in Condor, settle it in dollars. The amount keeps its purchasing power for as long as the agreement runs, without anyone renegotiating.</p>
+
+  <div class="uses-intro">
+    <p>Chile has done this since 1967 with the Unidad de Fomento. Nearly all Chilean mortgages are written in UF, and so are most formal leases, insurance premiums, private health plans and many school fees. Mexico, Colombia and Uruguay later created units of their own. The United States has no such unit. Its inflation-linked contracts each name a CPI series, a lag and a rounding rule, and spell out the arithmetic themselves. Condor does that work once, publishes the result every day, and sets each month's values in advance.</p>
+  </div>
+
+  <div class="how">
+    <h3>How it works in practice</h3>
+    <p>Write the amount in Condor. When a payment is due, multiply by that day's value and pay in dollars.</p>
+    <p class="example">A lease at ${RENT} Condor a month costs <strong>${rentNow}</strong> today${rentThen ? `. At the end of ${esc(monthName(yearAgo!.month))}, the same ${RENT} Condor cost ${rentThen}` : ""}. Nothing in the lease changed; the dollars kept up with prices.</p>
+  </div>
+
+  <div class="uses">
+    <div>
+      <h3>Rent and leases</h3>
+      <p>Replaces a fixed yearly increase (such as 3%) that is too much in calm years and too little in inflationary ones. Works best for multi-year residential leases, commercial leases and ground leases.</p>
+    </div>
+    <div>
+      <h3>Long-term contracts</h3>
+      <p>Service agreements, retainers, licensing fees, royalties and maintenance contracts that run for years. Neither side has to bargain over a cost-of-living adjustment at each renewal.</p>
+    </div>
+    <div>
+      <h3>Private loans</h3>
+      <p>A loan between family members or business partners, written in Condor, is repaid in the same purchasing power it was lent in. Any interest rate on top is then a real rate.</p>
+    </div>
+    <div>
+      <h3>Pay and raises</h3>
+      <p>Express a salary in Condor to see whether a raise beat inflation, or agree pay that adjusts automatically. In Chile salaries usually stay in pesos, so weigh this carefully: see the caution about income below.</p>
+    </div>
+    <div>
+      <h3>Savings goals and plans</h3>
+      <p>A goal of 1,000 Condor (${dollars(Math.round(1000 * today.raw / 100) * 100).replace(".00", "")} today) stays meaningful in ten years; a dollar figure does not. The same works for bequests in a will, gifts promised over time, or a nonprofit's multi-year pledges.</p>
+    </div>
+    <div>
+      <h3>Comparing prices across time</h3>
+      <p>Divide any historical price by that year's Condor value to state it in constant dollars. The yearly table below has every January 1 since 1913.</p>
+    </div>
+  </div>
+
+  <div class="clause">
+    <h3>Example contract wording</h3>
+    <blockquote>The monthly rent is ${RENT} Condor, payable in U.S. dollars. The amount due is ${RENT} multiplied by the value of 1 Condor published at uscondor.org for the payment's due date, rounded to the nearest cent. If that value is ever unavailable, the parties will use the most recent published value.</blockquote>
+    <p class="note">An illustration only, not legal advice. Have a lawyer review any contract that uses Condor.</p>
+  </div>
+
+  <div class="caution">
+    <h3>Things to weigh first</h3>
+    <ul>
+      <li><strong>Your income may not keep pace.</strong> If you earn fixed dollars and owe Condor, more of each paycheck goes to the obligation as prices rise. This is the main criticism of the UF in Chile.</li>
+      <li><strong>It is a national average.</strong> Condor follows the U.S. city-average CPI. Costs where you live, or in your industry, can rise faster or slower.</li>
+      <li><strong>It can go down.</strong> If prices fall, so does Condor. Agree in advance whether a floor applies.</li>
+      <li><strong>It runs about two months behind.</strong> Each month follows the CPI from two months earlier, which is what lets values be set in advance.</li>
+      <li><strong>Payments are always in dollars.</strong> Condor is a measuring stick, not money. It does not change what you pay with.</li>
+    </ul>
+  </div>
 </section>
 
 <section aria-labelledby="h-days">
