@@ -1,0 +1,64 @@
+name: rebuild-site
+
+# Rebuild the website now, with the current code and data, instead of waiting
+# for the next scheduled run. Uses none of the Worker's cron schedules.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [production, staging]
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Select environment
+        run: |
+          if [ "${{ inputs.environment }}" = "production" ]; then
+            echo "ENV_FLAG=--env=" >> "$GITHUB_ENV"; echo "SITE_BUCKET=uscondor-site" >> "$GITHUB_ENV"
+          else
+            echo "ENV_FLAG=--env=staging" >> "$GITHUB_ENV"; echo "SITE_BUCKET=uscondor-site-staging" >> "$GITHUB_ENV"
+          fi
+
+      - name: Read data from D1 (same queries as the Worker)
+        run: |
+          set -euo pipefail
+          mkdir -p q
+          start=$(TZ=America/New_York date -d "31 days ago" +%Y-%m-%d)
+          years=$(seq 1913 "$(TZ=America/New_York date +%Y)" | sed "s/.*/'&-01-01'/" | paste -sd, -)
+          d1() { npx wrangler d1 execute DB --remote "$ENV_FLAG" --json --command "$2" > "q/$1.json"; }
+          d1 recent "SELECT date, condor, raw, status FROM daily_values WHERE date >= '$start' ORDER BY date"
+          d1 jan1 "SELECT date, condor, raw, status FROM daily_values WHERE date IN ($years) ORDER BY date"
+          d1 periods "SELECT month, cpi_ref_month, cpi_value, target FROM periods ORDER BY month"
+          d1 revisions "SELECT ref_month, old_value, new_value, detected_at FROM cpi_revisions ORDER BY id"
+          d1 launch "SELECT value FROM state WHERE key = 'launch_date'"
+
+      - name: Build the page
+        run: npx tsx scripts/rebuild-site.ts q out "${{ inputs.environment }}"
+
+      - name: Upload to the site bucket
+        run: |
+          set -euo pipefail
+          jq -c '.[]' out/manifest.json | while read -r f; do
+            key=$(echo "$f" | jq -r .key)
+            npx wrangler r2 object put "$SITE_BUCKET/$key" --file "out/$key" --remote \
+              --content-type "$(echo "$f" | jq -r .contentType)" --cache-control "$(echo "$f" | jq -r .cacheControl)"
+          done
+          echo "Rebuilt ${{ inputs.environment }} site. Cached copies refresh within 5 minutes." >> "$GITHUB_STEP_SUMMARY"
