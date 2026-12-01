@@ -121,9 +121,9 @@ export function renderPage(input: SiteInput): string {
   const purchasing = (1 / today.raw) * 100;
   const staging = input.environment !== "production";
   const RENT = 60;
-  const yearAgo = input.months[monthIdx - 12];
+  const jan1 = input.years.at(-1);
   const rentNow = dollars(RENT * today.raw);
-  const rentThen = yearAgo ? dollars(RENT * yearAgo.raw) : null;
+  const rentThen = jan1 && jan1.year < Number(input.today.slice(0, 4)) + 1 && `${jan1.year}-01-01` < input.today ? dollars(RENT * jan1.raw) : null;
   const allReconstructed = input.launchDate === null || input.today < input.launchDate;
 
   const row = (d: DayRow, cls = "") =>
@@ -279,6 +279,13 @@ summary { cursor: pointer; color: var(--green-text); font-weight: 600; padding: 
 .caution ul { margin: 0; padding-left: 1.2rem; }
 .caution li { margin: 0.5rem 0; }
 .caution li strong { font-weight: 650; }
+/* Justified body text, with hyphenation to avoid gaps. Phones stay ragged-right,
+   where a narrow column would leave wide spaces between words. */
+@media (min-width: 40rem) {
+  .lede, .sub, section p:not(.uses p), .caution li, .clause blockquote {
+    text-align: justify; hyphens: auto; -webkit-hyphens: auto; text-wrap: pretty;
+  }
+}
 .formula { margin: 1.5rem 0; padding: 1.25rem 1.5rem; background: var(--wash); border-radius: 6px; max-width: 42rem; font-size: 1.0625rem; }
 .formula p { margin: 0.35rem 0; }
 footer { padding: 2.5rem 0 4rem; border-top: 1px solid var(--rule); color: var(--ink-2); font-size: 0.875rem; }
@@ -332,7 +339,7 @@ ${staging ? `<p class="banner">This is the ${esc(input.environment)} site, used 
   <div class="how">
     <h3>How it works in practice</h3>
     <p>Write the amount in Condor. When a payment is due, multiply by that day's value and pay in dollars.</p>
-    <p class="example">A lease at ${RENT} Condor a month costs <strong>${rentNow}</strong> today${rentThen ? `. At the end of ${esc(monthName(yearAgo!.month))}, the same ${RENT} Condor cost ${rentThen}` : ""}. Nothing in the lease changed; the dollars kept up with prices.</p>
+    <p class="example">A lease at ${RENT} Condor a month costs <strong>${rentNow}</strong> today${rentThen ? `. On January 1, ${jan1!.year}, the same ${RENT} Condor cost ${rentThen}` : ""}. Nothing in the lease changed; the dollars kept up with prices.</p>
   </div>
 
   <div class="uses">
