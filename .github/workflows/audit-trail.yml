@@ -28,10 +28,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/snap
+          ua="uscondor-audit-trail (+https://github.com/cornishe/uscondor)"
           for f in daily.csv monthly.csv yearly.csv checksums.txt latest.json; do
-            if ! curl -fsS --retry 3 -o "/tmp/snap/$f" "https://uscondor.org/data/$f"; then
+            code=$(curl -sS --retry 3 -A "$ua" -o "/tmp/snap/$f" -w "%{http_code}" "https://uscondor.org/data/$f")
+            if [ "$code" = "404" ]; then
+              # Only a genuine "not found" means there is nothing published yet.
               echo "::notice::uscondor.org is not serving data/$f yet; nothing to record."
               echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+            elif [ "$code" != "200" ]; then
+              echo "::error::uscondor.org returned HTTP $code for data/$f. A 403 usually means Cloudflare bot protection blocked the request."
+              exit 1
             fi
           done
           (cd /tmp/snap && sha256sum -c checksums.txt)
