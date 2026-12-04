@@ -3,6 +3,29 @@
 How Condor's infrastructure is set up and run. Everything happens through GitHub
 Actions; nobody deploys from a laptop.
 
+## Current status
+
+Last updated: 2026-12-04.
+
+- **Built and live:** formula v1, engine, backfill, daily job, static site, email
+  alerts and the audit trail (phases 0 to 6). Production and staging both run on
+  their schedules.
+- **Values are still "reconstructed".** The `launch_date` in the `state` table is
+  not set yet. Until it is, no value counts as officially "published".
+- **Phase 7 (now):** watch staging through the December 2026 CPI release, then pick
+  the launch date.
+- **What to expect:**
+  - Mid-December: BLS publishes November CPI. The job records it and sends one email.
+  - About 2026-12-26: the job publishes January 2027 values (they use November CPI)
+    and sends a "Published 2027-01" email.
+  - Anything else in the inbox is worth a look (see "Resolving alerts").
+- **Known quirks:** a single failed BLS request is logged, not emailed. D1 write
+  alerts right after seeding are expected (a seed is about 85,000 writes). Cloudflare
+  Bot Fight Mode must stay off, or the audit trail gets a 403.
+- **Owner:** Abbie (Boise, Mountain time). Condor's day boundaries are New York time.
+
+Update this section whenever the phase or the expected next event changes.
+
 ## Environments
 
 | | Production | Staging |
