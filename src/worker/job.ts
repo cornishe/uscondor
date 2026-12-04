@@ -21,7 +21,7 @@ import {
 import { BLS_API_URL, BLS_SERIES_ID, parseBlsResponse } from "../sources/bls.js";
 import { FRED_API_URL, FRED_SERIES_ID, parseFredResponse } from "../sources/fred.js";
 import { sendAlert } from "./email.js";
-import { afterOutage, monthsDue, newYorkDate, overdueRefMonth, reviewReasons } from "./rules.js";
+import { afterOutage, blsFailureSeverity, monthsDue, newYorkDate, overdueRefMonth, reviewReasons } from "./rules.js";
 import { publishSite } from "./site.js";
 
 export interface Env {
@@ -44,6 +44,7 @@ interface Pull {
   id: number;
   ok: boolean;
   body?: string;
+  error?: string;
 }
 
 interface Report {
@@ -111,7 +112,7 @@ async function pull(
   )
     .bind(source, description, now.toISOString(), status, hash, key, ok ? 1 : 0, error)
     .first<{ id: number }>();
-  return { id: row!.id, ok, ...(ok ? { body: body! } : {}) };
+  return { id: row!.id, ok, ...(ok ? { body: body! } : { error: error ?? "unknown error" }) };
 }
 
 async function loadObservations(db: D1Database): Promise<Observation[]> {
@@ -341,8 +342,22 @@ export async function runDaily(env: Env, now = new Date(), { pullData = true } =
     );
 
     if (!blsPull.ok) {
-      const since = lastOkDate ?? "never";
-      report.problems.push(`BLS request failed today (last success: ${since}). Nothing is published until a pull succeeds.`);
+      // The production job runs again at 18:45 UTC; after that run there is no retry today.
+      const retryLater = env.ENVIRONMENT === "production" && now.getUTCHours() < 18;
+      const severity = blsFailureSeverity(lastOkDate, today, retryLater);
+      const detail = `BLS request failed (${blsPull.error}).`;
+      if (severity === "note") {
+        report.notes.push(
+          lastOkDate === today
+            ? `${detail} An earlier pull today succeeded, so nothing is affected.`
+            : `${detail} The job retries later today.`,
+        );
+      } else {
+        report.problems.push(
+          `${detail} No successful pull today (last success: ${lastOkDate ?? "never"}). ` +
+            "Nothing new is recorded or published until a pull succeeds; the job keeps retrying on schedule.",
+        );
+      }
     } else {
       await recordNewValues(env, blsPull, today, lastOkDate, now, report);
       // Publish only after a successful pull made after the cutoff, so a value

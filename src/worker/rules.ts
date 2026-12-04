@@ -60,3 +60,18 @@ export function overdueRefMonth(latestRecorded: Month, today: DateStr): Month | 
   if (Number(today.slice(8, 10)) < 18) return null;
   return compareMonths(latestRecorded, expected) < 0 ? expected : null;
 }
+
+/**
+ * How loudly to report a failed BLS pull. BLS's API has brief outages, and the
+ * job runs twice a day, so one failure only needs a person when nothing has
+ * succeeded today and no retry is left, or when pulls have failed for days.
+ */
+export function blsFailureSeverity(
+  lastSuccessfulPullDate: DateStr | null,
+  today: DateStr,
+  retryLaterToday: boolean,
+): "note" | "problem" {
+  if (lastSuccessfulPullDate === today) return "note";
+  if (retryLaterToday && lastSuccessfulPullDate !== null && lastSuccessfulPullDate >= previousDate(today)) return "note";
+  return "problem";
+}

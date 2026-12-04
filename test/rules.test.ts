@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   afterOutage,
+  blsFailureSeverity,
   monthsDue,
   newYorkDate,
   overdueRefMonth,
@@ -71,5 +72,21 @@ describe("overdue CPI alert", () => {
   });
   it("is quiet once the previous month is recorded", () => {
     expect(overdueRefMonth("2026-11", "2026-12-20")).toBeNull();
+  });
+});
+
+describe("BLS failure alerts", () => {
+  it("is only a note when an earlier pull today succeeded", () => {
+    expect(blsFailureSeverity("2026-12-04", "2026-12-04", false)).toBe("note");
+  });
+  it("is only a note on the morning run when yesterday succeeded and a retry is coming", () => {
+    expect(blsFailureSeverity("2026-12-03", "2026-12-04", true)).toBe("note");
+  });
+  it("needs a person when the last run of the day fails with no success today", () => {
+    expect(blsFailureSeverity("2026-12-03", "2026-12-04", false)).toBe("problem");
+  });
+  it("needs a person after more than a day of failures, even with a retry coming", () => {
+    expect(blsFailureSeverity("2026-12-02", "2026-12-04", true)).toBe("problem");
+    expect(blsFailureSeverity(null, "2026-12-04", true)).toBe("problem");
   });
 });
