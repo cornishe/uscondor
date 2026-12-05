@@ -113,6 +113,23 @@ static files; they never touch D1 or the Worker.
    "Home page", match "Custom filter expression" `(http.request.uri.path eq "/")`,
    then Path → Rewrite to → Static → `/index.html`. Leave the query unchanged.
    One rule covers both domains.
+3. **Respect our cache headers.** Caching → Configuration → Browser Cache TTL →
+   "Respect Existing Headers". Without this, Cloudflare overrides the headers the
+   Worker sets (the CSVs were served with a 4 hour lifetime instead of 1 hour).
+   Do this before step 4.
+4. **Cache the page and JSON at the edge.** Cloudflare caches only static file
+   types by default, so `index.html`, `latest.json` and `checksums.txt` would be
+   read from R2 on every visit. Caching → Cache Rules → Create rule. Name it
+   "Site", match hostname equals `uscondor.org` (add `staging.uscondor.org` with
+   "or" if wanted), then Cache eligibility → Eligible for cache, Edge TTL → "Use
+   cache-control header if present, bypass cache if not". The page then lags a new
+   day by at most about 5 minutes at the edge, plus up to 5 in a visitor's browser.
+5. **Compress the CSVs.** Cloudflare does not compress `text/csv` by default, and
+   `daily.csv` is about 2 MB. Rules → Compression Rules → Create rule. Name it
+   "CSV", match `(http.request.uri.path.extension eq "csv")`, then Enable
+   compression with the default algorithms. Checksums are unaffected (they cover the
+   uncompressed bytes, and the `audit-trail` workflow uses plain `curl`, which does
+   not ask for compression).
 
 ## Audit trail
 
