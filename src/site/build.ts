@@ -71,7 +71,8 @@ async function sha256(text: string): Promise<string> {
  * which the Worker does when a month was published or a file is missing.
  */
 export async function siteFiles(input: SiteInput, fullDaily: DailyValue[] | null): Promise<SiteFile[]> {
-  // Short cache: the page changes at least daily; Cloudflare serves it from cache in between.
+  // Short cache: the page changes at least daily. Cloudflare does not cache HTML or JSON by
+  // default, so docs/OPERATIONS.md sets up a Cache Rule that honours this header.
   const page = "public, max-age=300";
   const files: SiteFile[] = [
     { key: "index.html", body: renderPage(input), contentType: "text/html; charset=utf-8", cacheControl: page },
