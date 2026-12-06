@@ -24,6 +24,8 @@ export interface BuildArgs {
   daily: (Pick<DailyValue, "date" | "condor" | "raw"> & { status: DayRow["status"] })[];
   periods: PeriodRow[];
   revisions: Revision[];
+  /** Public Turnstile site key; the contact form is shown only when set. */
+  turnstileSiteKey?: string | undefined;
 }
 
 export function buildSiteInput(a: BuildArgs): SiteInput {
@@ -51,6 +53,7 @@ export function buildSiteInput(a: BuildArgs): SiteInput {
       .filter((d) => d.date.endsWith("-01-01") && d.date <= a.today)
       .map((d) => ({ year: Number(d.date.slice(0, 4)), condor: d.condor, raw: d.raw })),
     revisions: a.revisions,
+    contact: a.turnstileSiteKey ? { turnstileSiteKey: a.turnstileSiteKey } : null,
   };
 }
 

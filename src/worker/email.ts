@@ -8,14 +8,29 @@ import { EmailMessage } from "cloudflare:email";
 export const ALERT_FROM = "alerts@uscondor.org";
 
 /** Encode a header value as RFC 2047 UTF-8 if it is not plain ASCII. */
-function headerText(s: string): string {
+export function headerText(s: string): string {
   return /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(s)))}?=`;
 }
 
-export function buildMime(to: string, subject: string, body: string, now: Date): string {
+export interface Sender {
+  name: string;
+  address: string;
+}
+
+export const ALERT_SENDER: Sender = { name: "Condor alerts", address: ALERT_FROM };
+
+export function buildMime(
+  to: string,
+  subject: string,
+  body: string,
+  now: Date,
+  from: Sender = ALERT_SENDER,
+  replyTo?: string,
+): string {
   return [
-    `From: Condor alerts <${ALERT_FROM}>`,
+    `From: ${headerText(from.name)} <${from.address}>`,
     `To: <${to}>`,
+    ...(replyTo ? [`Reply-To: <${replyTo}>`] : []),
     `Subject: ${headerText(subject)}`,
     `Date: ${now.toUTCString()}`,
     `Message-ID: <${crypto.randomUUID()}@uscondor.org>`,

@@ -10,6 +10,15 @@ import { join } from "node:path";
 import { buildSiteInput, siteFiles } from "../src/site/build.js";
 
 const [queryDir, outDir, environment] = process.argv.slice(2) as [string, string, string];
+/** The public Turnstile site key from wrangler.toml, so a rebuild keeps the contact form the Worker would show. */
+function turnstileSiteKey(env: string): string | undefined {
+  const toml = readFileSync("wrangler.toml", "utf8");
+  const section = env === "production" ? "[vars]" : `[env.${env}.vars]`;
+  const start = toml.indexOf(`\n${section}\n`);
+  if (start < 0) return undefined;
+  const body = toml.slice(start + section.length + 2).split(/\n\[/)[0]!;
+  return body.match(/^TURNSTILE_SITE_KEY\s*=\s*"([^"]*)"/m)?.[1] || undefined;
+}
 const rows = <T>(name: string): T[] => JSON.parse(readFileSync(join(queryDir, `${name}.json`), "utf8"))[0].results as T[];
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
@@ -23,6 +32,7 @@ const input = buildSiteInput({
   environment,
   launchDate: launch,
   repoUrl: "https://github.com/cornishe/uscondor",
+  turnstileSiteKey: turnstileSiteKey(environment),
   daily: days,
   periods: rows<{ month: string; cpi_ref_month: string; cpi_value: number; target: number }>("periods").map((p) => ({
     month: p.month,

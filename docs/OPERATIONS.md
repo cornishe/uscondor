@@ -101,7 +101,8 @@ The Worker rebuilds the site on every run and writes it to the site bucket:
 `index.html`, `data/latest.json`, and, when a month is published, `data/daily.csv`,
 `data/monthly.csv`, `data/yearly.csv` and `data/checksums.txt`. A run at 05:05 UTC
 rolls the page over to the new day without contacting BLS. Visitors only download
-static files; they never touch D1 or the Worker.
+static files; they never touch D1. The one exception is the contact form, below,
+which posts to the Worker.
 
 ### One-time Cloudflare setup
 
@@ -130,6 +131,36 @@ static files; they never touch D1 or the Worker.
    compression with the default algorithms. Checksums are unaffected (they cover the
    uncompressed bytes, and the `audit-trail` workflow uses plain `curl`, which does
    not ask for compression).
+
+## Contact form
+
+The page's Contact section posts to `/api/contact`. A Worker route matches only
+that path (`uscondor.org/api/contact`, `staging.uscondor.org/api/contact`); every
+other request still goes straight to R2. The Worker emails the message to
+`ALERT_EMAIL_TO` from `contact@uscondor.org`, with Reply-To set to the sender, so
+replying in your mail program answers them. Nothing is stored in D1.
+
+Spam defenses, in order: same-site `Origin` only and a 16 KB size cap; a hidden
+honeypot field and a 3 second minimum fill time (bots that trip these are told
+"sent" and dropped); 3 messages per IP per minute (Workers rate limiting binding);
+and Cloudflare Turnstile, checked server-side against the hostname and action.
+Bot Fight Mode is not needed and must stay off (see Known quirks).
+
+The form stays hidden until `TURNSTILE_SITE_KEY` is set, so it is safe to deploy
+before setup. Setup, once:
+
+1. Cloudflare dashboard → Turnstile → Add widget. Name "Condor contact",
+   hostname `uscondor.org` (it covers `staging.uscondor.org` too; the dashboard
+   only offers zones), mode Managed.
+2. Put the **secret key** in the `TURNSTILE_SECRET_KEY` GitHub secret.
+3. Put the **site key** (public) in `wrangler.toml` as `TURNSTILE_SITE_KEY`, under
+   both `[vars]` and `[env.staging.vars]`, by PR. Merging deploys it.
+4. The form appears at the next scheduled run, or run `rebuild-site` to see it now.
+
+Done 2026-12-05: widget "Condor contact" on `uscondor.org`, site key in `wrangler.toml`.
+
+If the form answers "not available right now", the secret or the email settings
+are missing; check the `deploy` run's warnings.
 
 ## Audit trail
 

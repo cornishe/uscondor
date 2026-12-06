@@ -52,6 +52,7 @@ export async function publishSite(env: Env, now: Date): Promise<string> {
     environment: env.ENVIRONMENT,
     launchDate,
     repoUrl: REPO_URL,
+    turnstileSiteKey: env.TURNSTILE_SITE_KEY,
     daily: days,
     periods: periodRows,
     revisions: (revisions!.results as { ref_month: string; old_value: number; new_value: number; detected_at: string }[]).map(
