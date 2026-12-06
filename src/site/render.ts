@@ -292,7 +292,7 @@ summary { cursor: pointer; color: var(--green-text); font-weight: 600; padding: 
 .formula p { margin: 0.35rem 0; }
 .contact { display: grid; gap: 1rem; max-width: 36rem; }
 .contact label { display: grid; gap: 0.3rem; font-weight: 600; font-size: 0.9375rem; }
-.contact label span { font-weight: 400; color: var(--ink-2); }
+.contact label small { font-size: inherit; font-weight: 400; color: var(--ink-2); }
 .contact input, .contact textarea { font: inherit; font-size: 1rem; color: var(--ink); background: var(--paper); border: 1px solid var(--ink-2); border-radius: 4px; padding: 0.55rem 0.7rem; width: 100%; }
 .contact textarea { resize: vertical; min-height: 8rem; }
 .contact input:focus-visible, .contact textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
@@ -484,7 +484,7 @@ function contactSection(siteKey: string, repoUrl: string): string {
   <h2 id="h-contact">Contact</h2>
   <p class="sub">Questions, corrections or ideas about Condor? Send a message and a person will read it and reply by email. Bugs in the code can also go to <a href="${esc(repoUrl)}/issues">GitHub issues</a>.</p>
   <form id="contact-form" class="contact" action="/api/contact" method="post">
-    <label>Name <span>(optional)</span><input name="name" maxlength="100" autocomplete="name"></label>
+    <label><span>Name <small>(optional)</small></span><input name="name" maxlength="100" autocomplete="name"></label>
     <label>Email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
     <label>Message<textarea name="message" required minlength="10" maxlength="5000" rows="6"></textarea></label>
     <div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
