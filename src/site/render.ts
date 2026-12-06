@@ -474,6 +474,8 @@ ${staging ? `<p class="banner">This is the ${esc(input.environment)} site, used 
     <dd>Those are investments you buy from the Treasury. Condor is a way to state an amount in a lease, a loan or a contract between any two parties, so it protects whatever they agree on, not only money lent to the government.</dd>
     <dt>Why CPI-U, not seasonally adjusted?</dt>
     <dd>CPI-U is the inflation measure most contracts already use, and it goes back to 1913. The seasonally adjusted figures are revised every year, while the unadjusted ones are essentially final when first published. A unit of account cannot depend on numbers that change later.</dd>
+    <dt>Isn't the official CPI understated?</dt>
+    <dd>Some critics say it is, pointing to changes since the 1980s in how BLS handles substitution between products, quality improvements and housing costs. Others, including BLS economists, dispute those claims, and independent price measures have tended to track the CPI closely. No index measures everyone's cost of living perfectly. Condor uses the CPI because it is official, consistent back to 1913 and already written into most U.S. contracts, so anyone can check every value. If you think it runs low, an agreement can add a margin on top, such as Condor plus 1% a year. Even an imperfect index keeps a long agreement far closer to real costs than a fixed dollar amount or a fixed yearly increase.</dd>
     <dt>Why does it run two months behind?</dt>
     <dd>BLS publishes each month's CPI about two weeks after the month ends. Using the CPI from two months earlier means every value for the coming month can be fixed and published before it starts, so you always know what a payment will cost.</dd>
     <dt>What if BLS revises a number?</dt>

@@ -37,6 +37,7 @@ describe("site", () => {
     expect(html).toContain('<a href="#faq">Questions</a>');
     expect(html).toContain('<section id="faq"');
     expect(html).toContain("Is Condor a currency or a cryptocurrency?");
+    expect(html).toContain("official CPI understated?");
   });
 
   it("writes CSVs and checksums only when asked", async () => {
