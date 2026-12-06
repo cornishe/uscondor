@@ -32,6 +32,14 @@ describe("site", () => {
     expect(html).toContain(`costs <strong>$${rent}</strong> today`);
   });
 
+  it("has the Common questions section, linked from the menu", async () => {
+    const html = (await siteFiles(buildSiteInput(args), null))[0]!.body;
+    expect(html).toContain('<a href="#faq">Questions</a>');
+    expect(html).toContain('<section id="faq"');
+    expect(html).toContain("Is Condor a currency or a cryptocurrency?");
+    expect(html).toContain("official CPI understated?");
+  });
+
   it("writes CSVs and checksums only when asked", async () => {
     const files = await siteFiles(buildSiteInput(args), values);
     expect(files.map((f) => f.key)).toEqual(["index.html", "data/latest.json", "data/daily.csv", "data/monthly.csv", "data/yearly.csv", "data/checksums.txt"]);
