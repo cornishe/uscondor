@@ -150,11 +150,14 @@ The form stays hidden until `TURNSTILE_SITE_KEY` is set, so it is safe to deploy
 before setup. Setup, once:
 
 1. Cloudflare dashboard → Turnstile → Add widget. Name "Condor contact",
-   hostnames `uscondor.org` and `staging.uscondor.org`, mode Managed.
+   hostname `uscondor.org` (it covers `staging.uscondor.org` too; the dashboard
+   only offers zones), mode Managed.
 2. Put the **secret key** in the `TURNSTILE_SECRET_KEY` GitHub secret.
 3. Put the **site key** (public) in `wrangler.toml` as `TURNSTILE_SITE_KEY`, under
    both `[vars]` and `[env.staging.vars]`, by PR. Merging deploys it.
 4. The form appears at the next scheduled run, or run `rebuild-site` to see it now.
+
+Done 2026-12-05: widget "Condor contact" on `uscondor.org`, site key in `wrangler.toml`.
 
 If the form answers "not available right now", the secret or the email settings
 are missing; check the `deploy` run's warnings.

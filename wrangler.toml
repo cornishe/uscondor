@@ -42,7 +42,7 @@ simple = { limit = 3, period = 60 }
 ENVIRONMENT = "production"
 # Public Turnstile site key (not a secret). Empty hides the contact form.
 # The matching secret is the TURNSTILE_SECRET_KEY GitHub secret.
-TURNSTILE_SITE_KEY = ""
+TURNSTILE_SITE_KEY = "0x4AAAAAAGh9GjFgP2hBOLiD"
 
 [env.staging]
 name = "uscondor-staging"
@@ -78,4 +78,4 @@ simple = { limit = 3, period = 60 }
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
-TURNSTILE_SITE_KEY = ""
+TURNSTILE_SITE_KEY = "0x4AAAAAAGh9GjFgP2hBOLiD"
