@@ -132,6 +132,32 @@ which posts to the Worker.
    uncompressed bytes, and the `audit-trail` workflow uses plain `curl`, which does
    not ask for compression).
 
+### Staging is login-only (Cloudflare Access)
+
+`staging.uscondor.org` sits behind Cloudflare Access so nobody quotes its test
+values. Only the owner's email can log in, with a one-time code sent by email.
+Nothing automated is affected: the audit trail reads production only, and the
+Worker and `rebuild-site` write to the bucket directly, not through the website.
+
+Setup, once (Cloudflare dashboard):
+
+1. **Zero Trust** → finish onboarding if asked: pick a team name and the Free plan.
+2. **Login method:** in Zero Trust settings, under identity providers or login
+   methods, make sure **One-time PIN** is added (it often is by default).
+3. **Access controls → Applications → Create new application → Self-hosted**.
+   Name "Condor staging". Add public hostname: subdomain `staging`, domain
+   `uscondor.org`, path empty. Session duration **1 month**. Login methods:
+   One-time PIN only, and turn on instant auth if offered.
+4. **Policy:** name "Owner", action **Allow**, Include → **Emails** → the owner's
+   address. Save the application.
+5. **Test** in a private window: staging should show the Cloudflare Access login,
+   and production (`uscondor.org`) must still open with no login.
+
+To let Claude check staging, open it once in the Claude desktop app's built-in
+browser and log in there; that login lasts the session duration (1 month). An
+automated check would need an Access service token instead (none exists today).
+The staging contact form works once you are logged in.
+
 ## Contact form
 
 The page's Contact section posts to `/api/contact`. A Worker route matches only
