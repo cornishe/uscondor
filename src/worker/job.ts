@@ -33,6 +33,10 @@ export interface Env {
   BLS_API_KEY?: string;
   FRED_API_KEY?: string;
   ALERT_EMAIL_TO?: string;
+  /** Contact form: Turnstile keys (the site key is public) and the per-IP rate limit. */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  CONTACT_LIMIT?: RateLimit;
   /** Overrides for local testing only. */
   BLS_API_URL?: string;
   FRED_API_URL?: string;

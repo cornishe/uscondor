@@ -4,6 +4,9 @@ name = "uscondor"
 main = "src/worker/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = false
+# The Worker sees only the contact form's path; every other request goes
+# straight to the static site in R2 and never touches the Worker.
+routes = [{ pattern = "uscondor.org/api/contact", zone_name = "uscondor.org" }]
 
 [triggers]
 # Twice daily after the 08:30 ET BLS release (the second run retries anything
@@ -29,12 +32,22 @@ bucket_name = "uscondor-site"
 [[send_email]]
 name = "ALERT_EMAIL"
 
+# Contact form: at most 3 submissions per visitor IP per minute.
+[[ratelimits]]
+name = "CONTACT_LIMIT"
+namespace_id = "1001"
+simple = { limit = 3, period = 60 }
+
 [vars]
 ENVIRONMENT = "production"
+# Public Turnstile site key (not a secret). Empty hides the contact form.
+# The matching secret is the TURNSTILE_SECRET_KEY GitHub secret.
+TURNSTILE_SITE_KEY = "0x4AAAAAAGh9GjFgP2hBOLiD"
 
 [env.staging]
 name = "uscondor-staging"
 workers_dev = false
+routes = [{ pattern = "staging.uscondor.org/api/contact", zone_name = "uscondor.org" }]
 
 [env.staging.triggers]
 # Cloudflare's free plan allows 5 cron schedules per account; production uses 3,
@@ -58,5 +71,11 @@ bucket_name = "uscondor-raw-staging"
 binding = "SITE"
 bucket_name = "uscondor-site-staging"
 
+[[env.staging.ratelimits]]
+name = "CONTACT_LIMIT"
+namespace_id = "1002"
+simple = { limit = 3, period = 60 }
+
 [env.staging.vars]
 ENVIRONMENT = "staging"
+TURNSTILE_SITE_KEY = "0x4AAAAAAGh9GjFgP2hBOLiD"

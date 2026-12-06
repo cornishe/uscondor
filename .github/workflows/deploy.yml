@@ -25,6 +25,7 @@ env:
   BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
   FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
   ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+  TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
   WRANGLER_SEND_METRICS: "false"
 
 jobs:
@@ -58,6 +59,7 @@ jobs:
           printf '%s' "$BLS_API_KEY" | npx wrangler secret put BLS_API_KEY --env staging
           printf '%s' "$FRED_API_KEY" | npx wrangler secret put FRED_API_KEY --env staging
           if [ -n "$ALERT_EMAIL_TO" ]; then printf '%s' "$ALERT_EMAIL_TO" | npx wrangler secret put ALERT_EMAIL_TO --env staging; else echo "::warning::ALERT_EMAIL_TO is not set; alerts will only be logged"; fi
+          if [ -n "$TURNSTILE_SECRET_KEY" ]; then printf '%s' "$TURNSTILE_SECRET_KEY" | npx wrangler secret put TURNSTILE_SECRET_KEY --env staging; else echo "::warning::TURNSTILE_SECRET_KEY is not set; the contact form will answer 503"; fi
 
       - name: Deploy production
         if: steps.provisioned.outputs.ready == 'true'
@@ -67,3 +69,4 @@ jobs:
           printf '%s' "$BLS_API_KEY" | npx wrangler secret put BLS_API_KEY --env=""
           printf '%s' "$FRED_API_KEY" | npx wrangler secret put FRED_API_KEY --env=""
           if [ -n "$ALERT_EMAIL_TO" ]; then printf '%s' "$ALERT_EMAIL_TO" | npx wrangler secret put ALERT_EMAIL_TO --env=""; else echo "::warning::ALERT_EMAIL_TO is not set; alerts will only be logged"; fi
+          if [ -n "$TURNSTILE_SECRET_KEY" ]; then printf '%s' "$TURNSTILE_SECRET_KEY" | npx wrangler secret put TURNSTILE_SECRET_KEY --env=""; else echo "::warning::TURNSTILE_SECRET_KEY is not set; the contact form will answer 503"; fi
