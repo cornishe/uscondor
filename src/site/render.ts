@@ -260,6 +260,9 @@ tr.today th::after { content: " today"; font-weight: 400; color: var(--green-tex
 details { margin-top: 0.5rem; }
 summary { cursor: pointer; color: var(--green-text); font-weight: 600; padding: 0.5rem 0; }
 .years { max-width: 36rem; }
+.faq { max-width: 44rem; margin: 0; }
+.faq dt { font-weight: 600; margin-top: 1.25rem; }
+.faq dd { margin: 0.25rem 0 0; }
 
 .downloads { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.25rem 3rem; }
 .downloads a { font-weight: 600; }
@@ -318,6 +321,7 @@ footer p { margin: 0.35rem 0; }
     <a href="#history">History</a>
     <a href="#data">Data</a>
     <a href="#method">How it works</a>
+    <a href="#faq">Questions</a>
     ${input.contact ? '<a href="#contact">Contact</a>' : ""}
     <a href="${esc(input.repoUrl)}">Source code</a>
   </nav>
@@ -460,6 +464,27 @@ ${staging ? `<p class="banner">This is the ${esc(input.environment)} site, used 
   <p>Condor stands for CONstant DOllar Reference. In the open-source tradition of recursive names like GNU (GNU's Not Unix), it also stands for CONDOR's Our New Dollar Of Reference. And the Andean condor is on Chile's coat of arms, a nod to the Unidad de Fomento that inspired the project.</p>
   <h3 id="revisions">Changes by BLS</h3>
   ${revisions}
+</section>
+<section id="faq" aria-labelledby="h-faq">
+  <h2 id="h-faq">Common questions</h2>
+  <dl class="faq">
+    <dt>Is Condor a currency or a cryptocurrency?</dt>
+    <dd>Neither. Condor is a unit of account: a published number you can write into an agreement. Nothing is issued, bought or held, and every payment is made in dollars.</dd>
+    <dt>Why not just use TIPS or I bonds?</dt>
+    <dd>Those are investments you buy from the Treasury. Condor is a way to state an amount in a lease, a loan or a contract between any two parties, so it protects whatever they agree on, not only money lent to the government.</dd>
+    <dt>Why CPI-U, not seasonally adjusted?</dt>
+    <dd>CPI-U is the inflation measure most contracts already use, and it goes back to 1913. The seasonally adjusted figures are revised every year, while the unadjusted ones are essentially final when first published. A unit of account cannot depend on numbers that change later.</dd>
+    <dt>Isn't the official CPI understated?</dt>
+    <dd>Some critics say it is, pointing to changes since the 1980s in how BLS handles substitution between products, quality improvements and housing costs. Others, including BLS economists, dispute those claims, and independent price measures have tended to track the CPI closely. No index measures everyone's cost of living perfectly. Condor uses the CPI because it is official, consistent back to 1913 and already written into most U.S. contracts, so anyone can check every value. If you think it runs low, an agreement can add a margin on top, such as Condor plus 1% a year. Even an imperfect index keeps a long agreement far closer to real costs than a fixed dollar amount or a fixed yearly increase.</dd>
+    <dt>Why does it run two months behind?</dt>
+    <dd>BLS publishes each month's CPI about two weeks after the month ends. Using the CPI from two months earlier means every value for the coming month can be fixed and published before it starts, so you always know what a payment will cost.</dd>
+    <dt>What if BLS revises a number?</dt>
+    <dd>Condor records each CPI value once and never recalculates a published value. If BLS later reports a different figure, the change is logged and shown on this page, but not applied.</dd>
+    <dt>What happens if the CPI is late or missing?</dt>
+    <dd>If BLS has not published by the 25th of the month before, Condor holds steady for that month and catches up the next. That happened in late 2025, when a government shutdown cancelled the October CPI.</dd>
+    <dt>What if this project disappears?</dt>
+    <dd>The formula is public, the data is free to copy (CC0), and the code is open source. Anyone can recompute every value from BLS data, and every published file is archived with its checksum in the project's public history on GitHub.</dd>
+  </dl>
 </section>
 ${input.contact ? contactSection(input.contact.turnstileSiteKey, input.repoUrl) : ""}
 </main>
