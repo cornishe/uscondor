@@ -139,19 +139,19 @@ values. Only the owner's email can log in, with a one-time code sent by email.
 Nothing automated is affected: the audit trail reads production only, and the
 Worker and `rebuild-site` write to the bucket directly, not through the website.
 
-Setup, once (Cloudflare dashboard):
+Setup, done 2026-12-05 (Cloudflare dashboard; Zero Trust is now called
+"Cloudflare One", team domain `cornishe.cloudflareaccess.com`, Free plan):
 
-1. **Zero Trust** → finish onboarding if asked: pick a team name and the Free plan.
-2. **Login method:** in Zero Trust settings, under identity providers or login
-   methods, make sure **One-time PIN** is added (it often is by default).
-3. **Access controls → Applications → Create new application → Self-hosted**.
-   Name "Condor staging". Add public hostname: subdomain `staging`, domain
-   `uscondor.org`, path empty. Session duration **1 month**. Login methods:
-   One-time PIN only, and turn on instant auth if offered.
-4. **Policy:** name "Owner", action **Allow**, Include → **Emails** → the owner's
-   address. Save the application.
-5. **Test** in a private window: staging should show the Cloudflare Access login,
-   and production (`uscondor.org`) must still open with no login.
+1. Cloudflare One → Access → Applications → **Add an application** →
+   **Self-hosted and private** → Continue.
+2. **Destinations → Public hostnames:** subdomain `staging`, domain
+   `uscondor.org`, path empty. Never the bare `uscondor.org`: that would lock out
+   the public site and break the audit trail.
+3. **Access policies → Create new policy:** name "Owner", action **Allow**,
+   Include → **Emails** → the owner's address. Session duration 1 month.
+4. Login method: One-time PIN. Save.
+5. **Check:** staging shows "Log in to staging" (Cloudflare Access); production
+   (`uscondor.org`) still opens with no login.
 
 To let Claude check staging, open it once in the Claude desktop app's built-in
 browser and log in there; that login lasts the session duration (1 month). An
