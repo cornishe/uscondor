@@ -1,7 +1,9 @@
 /**
- * Condor Worker entry point. The only trigger is the daily cron; the site is
- * served as static files from R2, so the Worker never handles user requests.
+ * Condor Worker entry point. The daily cron does the real work; the site is
+ * served as static files from R2. The only visitor request the Worker sees is
+ * the contact form (POST /api/contact), via a route limited to that path.
  */
+import { CONTACT_PATH, handleContact } from "./contact.js";
 import { type Env, runDaily } from "./job.js";
 
 export type { Env };
@@ -10,6 +12,11 @@ export type { Env };
 const SITE_ONLY_CRON = "5 5 * * *";
 
 export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    if (new URL(request.url).pathname === CONTACT_PATH) return handleContact(request, env);
+    return new Response("Not found", { status: 404 });
+  },
+
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       runDaily(env, new Date(controller.scheduledTime), { pullData: controller.cron !== SITE_ONLY_CRON }).then((r) =>

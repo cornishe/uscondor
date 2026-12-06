@@ -46,6 +46,8 @@ export interface SiteInput {
   revisions: Revision[];
   launchDate: string | null;
   repoUrl: string;
+  /** Contact form; omitted (no form shown) until a Turnstile site key is configured. */
+  contact?: { turnstileSiteKey: string } | null;
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -288,6 +290,16 @@ summary { cursor: pointer; color: var(--green-text); font-weight: 600; padding: 
 }
 .formula { margin: 1.5rem 0; padding: 1.25rem 1.5rem; background: var(--wash); border-radius: 6px; max-width: 42rem; font-size: 1.0625rem; }
 .formula p { margin: 0.35rem 0; }
+.contact { display: grid; gap: 1rem; max-width: 36rem; }
+.contact label { display: grid; gap: 0.3rem; font-weight: 600; font-size: 0.9375rem; }
+.contact label span { font-weight: 400; color: var(--ink-2); }
+.contact input, .contact textarea { font: inherit; font-size: 1rem; color: var(--ink); background: var(--paper); border: 1px solid var(--ink-2); border-radius: 4px; padding: 0.55rem 0.7rem; width: 100%; }
+.contact textarea { resize: vertical; min-height: 8rem; }
+.contact input:focus-visible, .contact textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.contact button { justify-self: start; font: inherit; font-weight: 600; color: #fff; background: var(--green); border: 0; border-radius: 4px; padding: 0.6rem 1.25rem; cursor: pointer; }
+.contact button:disabled { opacity: 0.6; cursor: wait; }
+.contact .form-status { margin: 0; min-height: 1.55em; color: var(--ink-2); }
+.contact .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 footer { padding: 2.5rem 0 4rem; border-top: 1px solid var(--rule); color: var(--ink-2); font-size: 0.875rem; }
 footer p { margin: 0.35rem 0; }
 @media (max-width: 40rem) {
@@ -306,6 +318,7 @@ footer p { margin: 0.35rem 0; }
     <a href="#history">History</a>
     <a href="#data">Data</a>
     <a href="#method">How it works</a>
+    ${input.contact ? '<a href="#contact">Contact</a>' : ""}
     <a href="${esc(input.repoUrl)}">Source code</a>
   </nav>
 </header>
@@ -448,6 +461,7 @@ ${staging ? `<p class="banner">This is the ${esc(input.environment)} site, used 
   <h3 id="revisions">Changes by BLS</h3>
   ${revisions}
 </section>
+${input.contact ? contactSection(input.contact.turnstileSiteKey, input.repoUrl) : ""}
 </main>
 <footer>
   <p>Condor is an independent open-source project. It is not affiliated with the U.S. government or the Bureau of Labor Statistics, and it is not financial advice.</p>
@@ -458,4 +472,66 @@ ${staging ? `<p class="banner">This is the ${esc(input.environment)} site, used 
 </body>
 </html>
 `;
+}
+
+/**
+ * The contact form. Posts to the Worker at /api/contact (see src/worker/contact.ts).
+ * The Turnstile script loads only when the form nears the screen, so most
+ * visitors never download it. "website" is a honeypot that people never see.
+ */
+function contactSection(siteKey: string, repoUrl: string): string {
+  return `<section id="contact" aria-labelledby="h-contact">
+  <h2 id="h-contact">Contact</h2>
+  <p class="sub">Questions, corrections or ideas about Condor? Send a message and a person will read it and reply by email. Bugs in the code can also go to <a href="${esc(repoUrl)}/issues">GitHub issues</a>.</p>
+  <form id="contact-form" class="contact" action="/api/contact" method="post">
+    <label>Name <span>(optional)</span><input name="name" maxlength="100" autocomplete="name"></label>
+    <label>Email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+    <label>Message<textarea name="message" required minlength="10" maxlength="5000" rows="6"></textarea></label>
+    <div class="hp" aria-hidden="true"><label>Leave this field empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <input type="hidden" name="elapsed" value="0">
+    <div id="contact-turnstile" data-sitekey="${esc(siteKey)}"></div>
+    <button type="submit">Send message</button>
+    <p class="form-status" role="status" aria-live="polite"></p>
+  </form>
+  <noscript><p>The contact form needs JavaScript.</p></noscript>
+</section>
+<script>
+(() => {
+  const f = document.getElementById("contact-form");
+  if (!f) return;
+  const t0 = Date.now(), box = document.getElementById("contact-turnstile"), status = f.querySelector(".form-status"), btn = f.querySelector("button");
+  let loaded = false, wid;
+  function load() {
+    if (loaded) return;
+    loaded = true;
+    window.onCondorTurnstile = () => { wid = turnstile.render(box, { sitekey: box.dataset.sitekey, action: "contact", theme: "auto", size: "flexible" }); };
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onCondorTurnstile";
+    s.async = true;
+    document.head.appendChild(s);
+  }
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: "600px" });
+    io.observe(f);
+  } else load();
+  f.addEventListener("focusin", load);
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!f.reportValidity()) return;
+    f.elements.elapsed.value = String(Date.now() - t0);
+    btn.disabled = true;
+    status.textContent = "Sending...";
+    try {
+      const r = await fetch(f.action, { method: "POST", body: new FormData(f) });
+      const j = await r.json();
+      if (j.ok) { f.reset(); status.textContent = "Thank you. Your message was sent, and you will get a reply by email."; }
+      else status.textContent = j.error || "Something went wrong. Please try again.";
+    } catch {
+      status.textContent = "Your message could not be sent. Please check your connection and try again.";
+    }
+    btn.disabled = false;
+    if (window.turnstile && wid !== undefined) turnstile.reset(wid);
+  });
+})();
+</script>`;
 }
