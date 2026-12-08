@@ -435,11 +435,11 @@ ${staging ? `<p class="banner">This is the ${esc(input.environment)} site, used 
 
 <section aria-labelledby="h-years">
   <h2 id="h-years">Every year since ${firstYear}</h2>
-  <p class="sub">Value on January 1, and what a dollar from that day is worth in today's dollars.</p>
+  <p class="sub">Each row is January 1 of that year. The first column is what one Condor was worth in dollars then. The last is what it now takes to buy what $1 bought then.</p>
   <div class="years">
-  <table><thead><tr><th scope="col">Year</th><th scope="col">1 Condor on Jan 1</th><th scope="col">$1 then, in today's dollars</th></tr></thead><tbody>${yearRows.split("</tr>").slice(0, 10).join("</tr>")}</tr></tbody></table>
+  <table><thead><tr><th scope="col">Year</th><th scope="col">Dollars per Condor</th><th scope="col">What $1 then costs today</th></tr></thead><tbody>${yearRows.split("</tr>").slice(0, 10).join("</tr>")}</tr></tbody></table>
   <details><summary>Show all ${input.years.length} years</summary>
-  <table><thead><tr><th scope="col">Year</th><th scope="col">1 Condor on Jan 1</th><th scope="col">$1 then, in today's dollars</th></tr></thead><tbody>${yearRows}</tbody></table>
+  <table><thead><tr><th scope="col">Year</th><th scope="col">Dollars per Condor</th><th scope="col">What $1 then costs today</th></tr></thead><tbody>${yearRows}</tbody></table>
   </details>
   </div>
 </section>
