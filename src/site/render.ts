@@ -209,8 +209,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 
 .top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 1.5rem 0 0; flex-wrap: wrap; }
 .brand { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
-.top nav { display: flex; gap: 1.25rem; font-size: 0.9375rem; }
-.top nav a { color: var(--ink-2); text-decoration: none; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; font-size: 0.9375rem; }
+.top nav a { color: var(--ink-2); text-decoration: none; white-space: nowrap; }
 .top nav a:hover { color: var(--ink); text-decoration: underline; }
 .banner { margin: 1rem 0 0; padding: 0.6rem 0.9rem; background: var(--wash); border-left: 3px solid var(--green); font-size: 0.9375rem; color: var(--ink-2); }
 
@@ -308,6 +308,9 @@ footer p { margin: 0.35rem 0; }
 @media (max-width: 40rem) {
   body { font-size: 1rem; }
   .ahead { gap: 1rem 1.75rem; }
+  /* Phones: the nav wraps onto two or three rows of whole links; padding makes each a 44px tap target. */
+  .top { padding-top: 1rem; }
+  .top nav a { padding: 0.65rem 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 </style>
