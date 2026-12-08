@@ -311,6 +311,9 @@ footer p { margin: 0.35rem 0; }
   /* Phones: the nav wraps onto two or three rows of whole links; padding makes each a 44px tap target. */
   .top { padding-top: 1rem; }
   .top nav a { padding: 0.65rem 0; }
+  /* Four-column tables (monthly values, BLS revisions) are wider than a 320px phone at full size. */
+  table { font-size: 0.875rem; }
+  td + td, th + th { padding-left: 0.6rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 </style>
