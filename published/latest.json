@@ -1,15 +1,11 @@
 {
-  "date": "2026-12-06",
-  "condor": "34.3929",
+  "date": "2026-12-07",
+  "condor": "34.3948",
   "status": "reconstructed",
   "formula_version": 1,
   "cpi_ref_month": "2026-10",
   "cpi_value": 337.511,
   "scheduled": [
-    {
-      "date": "2026-12-07",
-      "condor": "34.3948"
-    },
     {
       "date": "2026-12-08",
       "condor": "34.3967"
@@ -107,5 +103,5 @@
       "condor": "34.4399"
     }
   ],
-  "generated_at": "2026-12-06T18:45:52.000Z"
+  "generated_at": "2026-12-07T18:45:52.000Z"
 }
