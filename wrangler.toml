@@ -6,7 +6,11 @@ compatibility_date = "2026-11-01"
 workers_dev = false
 # The Worker sees only the contact form's path; every other request goes
 # straight to the static site in R2 and never touches the Worker.
-routes = [{ pattern = "uscondor.org/api/contact", zone_name = "uscondor.org" }]
+# The bls-relay GitHub workflow posts BLS replies to /api/ingest/bls (see src/worker/ingest.ts).
+routes = [
+  { pattern = "uscondor.org/api/contact", zone_name = "uscondor.org" },
+  { pattern = "uscondor.org/api/ingest/bls", zone_name = "uscondor.org" },
+]
 
 [triggers]
 # Twice daily after the 08:30 ET BLS release (the second run retries anything
@@ -47,7 +51,13 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAGh9GjFgP2hBOLiD"
 [env.staging]
 name = "uscondor-staging"
 workers_dev = false
-routes = [{ pattern = "staging.uscondor.org/api/contact", zone_name = "uscondor.org" }]
+# staging.uscondor.org is behind Cloudflare Access (login), which GitHub can't
+# pass, so the relay reaches staging on its own hostname, outside Access. The
+# Worker answers only /api/ingest/bls there (with the token); all else is 404.
+routes = [
+  { pattern = "staging.uscondor.org/api/contact", zone_name = "uscondor.org" },
+  { pattern = "staging-ingest.uscondor.org", custom_domain = true },
+]
 
 [env.staging.triggers]
 # Cloudflare's free plan allows 5 cron schedules per account; production uses 3,

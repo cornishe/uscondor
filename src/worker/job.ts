@@ -46,6 +46,8 @@ export interface Env {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   CONTACT_LIMIT?: RateLimit;
+  /** Shared with the bls-relay GitHub workflow, which posts BLS replies to /api/ingest/bls. */
+  INGEST_TOKEN?: string;
   /** Overrides for local testing only. */
   BLS_API_URL?: string;
   FRED_API_URL?: string;
@@ -74,7 +76,12 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Fetch with retries (see retryDelay); store the raw body in R2 and log the pull either way. */
+/**
+ * Fetch with retries (see retryDelay); store the raw body in R2 and log the pull
+ * either way. With `relayed`, the body was fetched from BLS by the bls-relay
+ * GitHub workflow (BLS refuses Cloudflare's shared addresses at busy times) and
+ * is checked, stored and logged exactly like one fetched here.
+ */
 async function pull(
   env: Env,
   source: "BLS" | "FRED",
@@ -82,12 +89,18 @@ async function pull(
   init: RequestInit,
   description: string,
   now: Date,
+  relayed?: string,
 ): Promise<Pull> {
   let status: number | null = null;
   let body: string | undefined;
   let error: string | null = null;
   let tries = 0;
-  for (;;) {
+  if (relayed !== undefined) {
+    status = 200;
+    body = relayed;
+    description = `${description} (relayed by GitHub Actions)`;
+  }
+  while (relayed === undefined) {
     tries++;
     let retryAfter: string | null = null;
     try {
@@ -332,20 +345,30 @@ async function publishDue(env: Env, today: DateStr, now: Date, report: Report) {
   }
 }
 
+/** The last day (New York) with a successful BLS pull, or null if none. */
+export async function lastBlsSuccessDate(db: D1Database): Promise<DateStr | null> {
+  const row = await db
+    .prepare("SELECT max(fetched_at) AS at FROM source_pulls WHERE source = 'BLS' AND ok = 1")
+    .first<{ at: string | null }>();
+  return row?.at ? newYorkDate(new Date(row.at)) : null;
+}
+
 /**
  * The full daily run, or with `pullData: false` only a site rebuild (the
- * just-after-midnight run that rolls "today" over on the page).
+ * just-after-midnight run that rolls "today" over on the page). With
+ * `blsRelay`, the BLS reply comes from the bls-relay workflow instead of a fetch.
  */
-export async function runDaily(env: Env, now = new Date(), { pullData = true } = {}): Promise<Report> {
+export async function runDaily(
+  env: Env,
+  now = new Date(),
+  { pullData = true, blsRelay }: { pullData?: boolean; blsRelay?: string } = {},
+): Promise<Report> {
   const report: Report = { problems: [], news: [], notes: [] };
   const today = newYorkDate(now);
 
   if (pullData) try {
     if (!env.BLS_API_KEY) throw new Error("BLS_API_KEY secret is not set");
-    const lastOk = await env.DB.prepare(
-      "SELECT max(fetched_at) AS at FROM source_pulls WHERE source = 'BLS' AND ok = 1",
-    ).first<{ at: string | null }>();
-    const lastOkDate = lastOk?.at ? newYorkDate(new Date(lastOk.at)) : null;
+    const lastOkDate = await lastBlsSuccessDate(env.DB);
 
     const year = Number(today.slice(0, 4));
     const body = JSON.stringify({
@@ -361,6 +384,7 @@ export async function runDaily(env: Env, now = new Date(), { pullData = true } =
       { method: "POST", headers: { "Content-Type": "application/json" }, body },
       `POST ${BLS_API_URL} seriesid=${BLS_SERIES_ID} startyear=${year - 1} endyear=${year}`,
       now,
+      blsRelay,
     );
 
     if (!blsPull.ok) {

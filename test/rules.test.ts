@@ -9,6 +9,7 @@ import {
   previousDate,
   retryDelay,
   reviewReasons,
+  tokenMatches,
 } from "../src/worker/rules.js";
 
 describe("dates", () => {
@@ -140,5 +141,22 @@ describe("next pull, for the alert email", () => {
   });
   it("says staging pulls once a day", () => {
     expect(nextPullText("staging", new Date("2026-12-10T13:50:00Z"))).toMatch(/once a day.*tomorrow/);
+  });
+});
+
+describe("relay token (POST /api/ingest/bls)", () => {
+  const secret = "s3cret-token-value";
+  it("accepts the right bearer token", async () => {
+    expect(await tokenMatches(`Bearer ${secret}`, secret)).toBe(true);
+  });
+  it("refuses a wrong, partial or missing token", async () => {
+    expect(await tokenMatches("Bearer nope", secret)).toBe(false);
+    expect(await tokenMatches(`Bearer ${secret.slice(0, -1)}`, secret)).toBe(false);
+    expect(await tokenMatches(secret, secret)).toBe(false);
+    expect(await tokenMatches(null, secret)).toBe(false);
+  });
+  it("refuses everything when the Worker has no token set", async () => {
+    expect(await tokenMatches("Bearer ", undefined)).toBe(false);
+    expect(await tokenMatches("Bearer ", "")).toBe(false);
   });
 });
