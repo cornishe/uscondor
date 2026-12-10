@@ -110,7 +110,10 @@ separately, 30 minutes after each Worker pull. For each environment it:
    daily job on it: stores it in R2, logs it in `source_pulls` (marked
    "relayed by GitHub Actions"), records or queues new values, and publishes.
 
-If BLS refuses GitHub too, the run fails and GitHub emails the repository owner.
+If BLS refuses GitHub too, the run fails and shows as failed in the Actions tab.
+GitHub emails failures of a scheduled workflow only to whoever last changed its
+schedule, which may not be the owner, so don't count on that email. The
+Worker's own failure email from the 18:45 UTC run still arrives as before.
 To pull right away (for example, after a morning of 429s), run Actions →
 `bls-relay` → Run workflow.
 

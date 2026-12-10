@@ -9,7 +9,9 @@ name: bls-relay
 # BLS pull has already succeeded today (New York); if so it does nothing and
 # BLS is not contacted. Otherwise it fetches from BLS and posts the raw reply to
 # the Worker, which checks, stores, logs and publishes it like its own pull.
-# GitHub emails the repository owner when a scheduled run fails.
+# A failed run shows as failed in the Actions tab. GitHub emails failures of a
+# scheduled workflow only to whoever last changed its schedule, which may not
+# be the owner, so don't count on that email.
 on:
   schedule:
     - cron: "15 14 * * *" # 30 min after production 13:45 and staging 13:50
