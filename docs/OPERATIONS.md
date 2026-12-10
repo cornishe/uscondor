@@ -16,15 +16,18 @@ Last updated: 2026-12-10.
   the launch date.
 - **What to expect:**
   - 2026-12-10: BLS published November CPI, but every pull that day (both
-    environments) got HTTP 429. The first successful pull after that sends the
-    value to review as "first seen after an outage": `accept` it with
-    `release_date` 2026-12-10.
+    environments) got HTTP 429. If `bls-relay` pulls it the same day, it is
+    recorded normally. If the first successful pull is later, the value goes to
+    review as "first seen after an outage": `accept` it with `release_date`
+    2026-12-10.
   - About 2026-12-26: the job publishes January 2027 values (they use November CPI)
     and sends a "Published 2027-01" email.
   - Anything else in the inbox is worth a look (see "Resolving alerts").
-- **Known quirks:** a single failed BLS request is logged, not emailed. BLS may
-  throttle (HTTP 429) on CPI release mornings; each pull then retries for about
-  7 minutes (at most 10 with Retry-After) before giving up until the next run. D1 write
+- **Known quirks:** a single failed BLS request is logged, not emailed. BLS
+  refuses Cloudflare's shared addresses at busy times (HTTP 429, "Requests Per
+  Second Limit Exceeded"), especially on CPI release mornings; the Worker retries
+  for about 7 minutes, and the `bls-relay` workflow pulls from GitHub 30 minutes
+  later if it still failed (see "Backup pull from GitHub"). D1 write
   alerts right after seeding are expected (a seed is about 85,000 writes). Cloudflare
   Bot Fight Mode must stay off, or the audit trail gets a 403.
 - **Owner:** Abbie (Boise, Mountain time). Condor's day boundaries are New York time.
@@ -40,10 +43,14 @@ Update this section whenever the phase or the expected next event changes.
 | Raw source bucket (private) | `uscondor-raw` | `uscondor-raw-staging` |
 | Site bucket (public) | `uscondor-site` | `uscondor-site-staging` |
 | Daily cron (UTC) | 13:45, 18:45 (retry), 05:05 (site) | 13:50, 05:05 (site) |
+| Backup BLS pull (`bls-relay`, GitHub, UTC) | 14:15, 19:15 | 14:15, 19:15 |
+| Relay endpoint | `uscondor.org/api/ingest/bls` | `staging-ingest.uscondor.org/api/ingest/bls` |
 
 ## Required GitHub secrets
 
-`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BLS_API_KEY`, `FRED_API_KEY`.
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BLS_API_KEY`, `FRED_API_KEY`,
+`INGEST_TOKEN` (a long random string shared by `bls-relay` and the Worker; make
+one with `openssl rand -hex 32`. Without it the backup pull is off).
 The Cloudflare token needs: Account – Workers Scripts Edit, D1 Edit, Workers R2
 Storage Edit; Zone (uscondor.org) – Workers Routes Edit, DNS Edit, Cache Purge.
 
@@ -82,6 +89,34 @@ The Worker runs at 13:45 and 18:45 UTC (staging: 13:50 only; the free plan allow
 4. Emails `ALERT_EMAIL_TO` when something happened: a value recorded, a month
    published, or anything that needs a person. Identical messages are sent at
    most once a day.
+
+### Backup pull from GitHub (`bls-relay`)
+
+BLS limits requests per second per address, and Cloudflare Workers share their
+outgoing addresses with many other customers. At busy times, CPI release
+mornings above all, BLS refuses the Worker's pull with HTTP 429 and the text
+"BLS API Requests Per Second Limit Exceeded" (first seen 2026-12-10, when every
+Worker pull failed while the same key worked from a home connection). Waiting
+longer (the Worker retries a 429 for about 7 minutes) may not be enough.
+
+So the `bls-relay` workflow runs on GitHub, whose addresses BLS treats
+separately, 30 minutes after each Worker pull. For each environment it:
+
+1. Asks the Worker (`POST /api/ingest/bls` with an empty body and the
+   `INGEST_TOKEN`) whether a BLS pull already succeeded today. If so it stops
+   and never contacts BLS, so on normal days it does nothing.
+2. Otherwise fetches from BLS exactly as the Worker would.
+3. Posts BLS's raw reply to the same endpoint. The Worker then runs its normal
+   daily job on it: stores it in R2, logs it in `source_pulls` (marked
+   "relayed by GitHub Actions"), records or queues new values, and publishes.
+
+If BLS refuses GitHub too, the run fails and GitHub emails the repository owner.
+To pull right away (for example, after a morning of 429s), run Actions →
+`bls-relay` → Run workflow.
+
+Staging's endpoint has its own hostname, `staging-ingest.uscondor.org`, because
+`staging.uscondor.org` is behind Cloudflare Access, which GitHub can't log in
+to. The Worker answers only `/api/ingest/bls` there, and only with the token.
 
 ### Email setup
 
@@ -141,8 +176,10 @@ which posts to the Worker.
 
 `staging.uscondor.org` sits behind Cloudflare Access so nobody quotes its test
 values. Only the owner's email can log in, with a one-time code sent by email.
-Nothing automated is affected: the audit trail reads production only, and the
-Worker and `rebuild-site` write to the bucket directly, not through the website.
+Nothing automated is affected: the audit trail reads production only, the
+Worker and `rebuild-site` write to the bucket directly, not through the website,
+and `bls-relay` reaches staging through `staging-ingest.uscondor.org`, which is
+deliberately outside Access (it accepts only token-authenticated relays).
 
 Setup, done 2026-12-05 (Cloudflare dashboard; Zero Trust is now called
 "Cloudflare One", team domain `cornishe.cloudflareaccess.com`, Free plan):

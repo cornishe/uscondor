@@ -1,0 +1,91 @@
+name: bls-relay
+
+# Backup BLS pull from GitHub's servers. BLS limits requests per second per
+# address, and Cloudflare Workers share outgoing addresses, so on busy days
+# (CPI release mornings) BLS refuses the Worker's own pull with HTTP 429
+# ("Requests Per Second Limit Exceeded"; first seen 2026-12-10).
+#
+# Runs 30 minutes after each Worker pull. It first asks the Worker whether a
+# BLS pull has already succeeded today (New York); if so it does nothing and
+# BLS is not contacted. Otherwise it fetches from BLS and posts the raw reply to
+# the Worker, which checks, stores, logs and publishes it like its own pull.
+# GitHub emails the repository owner when a scheduled run fails.
+on:
+  schedule:
+    - cron: "15 14 * * *" # 30 min after production 13:45 and staging 13:50
+    - cron: "15 19 * * *" # 30 min after production's 18:45 retry
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which environment to relay for
+        type: choice
+        options: [both, staging, production]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bls-relay
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: staging
+            url: https://staging-ingest.uscondor.org/api/ingest/bls
+          - environment: production
+            url: https://uscondor.org/api/ingest/bls
+    env:
+      INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+      BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
+      URL: ${{ matrix.url }}
+      WANTED: ${{ github.event.inputs.environment || 'both' }}
+    steps:
+      - name: Relay BLS for ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+          if [ "$WANTED" != both ] && [ "$WANTED" != "${{ matrix.environment }}" ]; then
+            echo "Not selected; skipping."; exit 0
+          fi
+          if [ -z "$INGEST_TOKEN" ]; then
+            echo "::warning::INGEST_TOKEN secret is not set; nothing to do."; exit 0
+          fi
+          ua="uscondor-bls-relay (+https://github.com/cornishe/uscondor)"
+
+          # 1. Is a pull still needed today? (An empty body changes nothing.)
+          code=$(curl -sS -A "$ua" -o check.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $INGEST_TOKEN" --data-binary '' "$URL")
+          if [ "$code" != 200 ]; then
+            echo "::error::Worker check answered HTTP $code: $(head -c 300 check.json)"; exit 1
+          fi
+          cat check.json; echo
+          if [ "$(jq -r .needed check.json)" != true ]; then
+            echo "BLS already pulled today for ${{ matrix.environment }}; nothing to do."; exit 0
+          fi
+
+          # 2. Fetch from BLS, exactly as the Worker would. curl retries 429s.
+          year=$(TZ=America/New_York date +%Y)
+          jq -n --arg k "$BLS_API_KEY" --arg from "$((year - 1))" --arg to "$year" \
+            '{seriesid: ["CUUR0000SA0"], startyear: $from, endyear: $to, registrationkey: $k}' > request.json
+          code=$(curl -sS -A "$ua" -o bls.json -w '%{http_code}' --retry 4 --retry-delay 30 \
+            -H 'Content-Type: application/json' --data-binary @request.json \
+            https://api.bls.gov/publicAPI/v2/timeseries/data/)
+          rm request.json
+          if [ "$code" != 200 ] || [ "$(jq -r .status bls.json 2>/dev/null)" != REQUEST_SUCCEEDED ]; then
+            echo "::error::BLS answered HTTP $code from GitHub too: $(head -c 300 bls.json)"; exit 1
+          fi
+          echo "BLS reply: $(wc -c < bls.json) bytes"
+
+          # 3. Hand the raw reply to the Worker.
+          code=$(curl -sS -A "$ua" -o result.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $INGEST_TOKEN" -H 'Content-Type: application/json' \
+            --data-binary @bls.json "$URL")
+          cat result.json; echo
+          if [ "$code" != 200 ]; then
+            echo "::error::Worker did not accept the relayed reply (HTTP $code)"; exit 1
+          fi

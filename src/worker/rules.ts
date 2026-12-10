@@ -117,3 +117,19 @@ export function nextPullText(environment: string, now: Date): string {
   if (environment === "production") return "there are no more tries today; the next is tomorrow's 13:45 UTC run";
   return "staging pulls once a day; the next try is tomorrow's 13:50 UTC run";
 }
+
+async function sha256Bytes(text: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+
+/**
+ * Whether an Authorization header carries the secret as a bearer token.
+ * Compares digests in constant time, so the answer leaks nothing through timing.
+ */
+export async function tokenMatches(header: string | null, secret: string | undefined): Promise<boolean> {
+  if (!secret || !header?.startsWith("Bearer ")) return false;
+  const [a, b] = await Promise.all([sha256Bytes(header.slice(7)), sha256Bytes(secret)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
+  return diff === 0;
+}

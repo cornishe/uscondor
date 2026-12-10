@@ -1,9 +1,11 @@
 /**
  * Condor Worker entry point. The daily cron does the real work; the site is
- * served as static files from R2. The only visitor request the Worker sees is
- * the contact form (POST /api/contact), via a route limited to that path.
+ * served as static files from R2. The Worker sees only two kinds of request,
+ * through routes limited to their paths: the contact form (POST /api/contact)
+ * and BLS replies relayed by the bls-relay GitHub workflow (POST /api/ingest/bls).
  */
 import { CONTACT_PATH, handleContact } from "./contact.js";
+import { INGEST_PATH, handleIngest } from "./ingest.js";
 import { type Env, runDaily } from "./job.js";
 
 export type { Env };
@@ -13,7 +15,9 @@ const SITE_ONLY_CRON = "5 5 * * *";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (new URL(request.url).pathname === CONTACT_PATH) return handleContact(request, env);
+    const path = new URL(request.url).pathname;
+    if (path === CONTACT_PATH) return handleContact(request, env);
+    if (path === INGEST_PATH) return handleIngest(request, env);
     return new Response("Not found", { status: 404 });
   },
 
