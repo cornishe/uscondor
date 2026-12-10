@@ -5,7 +5,7 @@ Actions; nobody deploys from a laptop.
 
 ## Current status
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-10.
 
 - **Built and live:** formula v1, engine, backfill, daily job, static site, email
   alerts and the audit trail (phases 0 to 6). Production and staging both run on
@@ -15,11 +15,16 @@ Last updated: 2026-12-04.
 - **Phase 7 (now):** watch staging through the December 2026 CPI release, then pick
   the launch date.
 - **What to expect:**
-  - Mid-December: BLS publishes November CPI. The job records it and sends one email.
+  - 2026-12-10: BLS published November CPI, but every pull that day (both
+    environments) got HTTP 429. The first successful pull after that sends the
+    value to review as "first seen after an outage": `accept` it with
+    `release_date` 2026-12-10.
   - About 2026-12-26: the job publishes January 2027 values (they use November CPI)
     and sends a "Published 2027-01" email.
   - Anything else in the inbox is worth a look (see "Resolving alerts").
-- **Known quirks:** a single failed BLS request is logged, not emailed. D1 write
+- **Known quirks:** a single failed BLS request is logged, not emailed. BLS may
+  throttle (HTTP 429) on CPI release mornings; each pull then retries for about
+  7 minutes (at most 10 with Retry-After) before giving up until the next run. D1 write
   alerts right after seeding are expected (a seed is about 85,000 writes). Cloudflare
   Bot Fight Mode must stay off, or the audit trail gets a 403.
 - **Owner:** Abbie (Boise, Mountain time). Condor's day boundaries are New York time.

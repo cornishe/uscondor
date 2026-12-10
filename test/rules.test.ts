@@ -4,8 +4,10 @@ import {
   blsFailureSeverity,
   monthsDue,
   newYorkDate,
+  nextPullText,
   overdueRefMonth,
   previousDate,
+  retryDelay,
   reviewReasons,
 } from "../src/worker/rules.js";
 
@@ -88,5 +90,55 @@ describe("BLS failure alerts", () => {
   it("needs a person after more than a day of failures, even with a retry coming", () => {
     expect(blsFailureSeverity("2026-12-02", "2026-12-04", true)).toBe("problem");
     expect(blsFailureSeverity(null, "2026-12-04", true)).toBe("problem");
+  });
+});
+
+describe("retrying a failed request", () => {
+  const waits = (status: number | null, patient = true) => {
+    const out: number[] = [];
+    for (let n = 1; ; n++) {
+      const d = retryDelay(n, status, null, patient);
+      if (d === null) return out;
+      out.push(d);
+    }
+  };
+  it("retries brief failures twice, quickly", () => {
+    expect(waits(503)).toEqual([2_000, 8_000]);
+    expect(waits(null)).toEqual([2_000, 8_000]);
+  });
+  it("waits about 7 minutes in all when BLS throttles us (429)", () => {
+    const w = waits(429);
+    expect(w).toHaveLength(4);
+    expect(w.reduce((a, b) => a + b, 0)).toBe(420_000);
+  });
+  it("keeps the short waits for FRED, which is only a cross-check", () => {
+    expect(waits(429, false)).toEqual([2_000, 8_000]);
+  });
+  it("honours Retry-After, but never past two minutes or below its own wait", () => {
+    expect(retryDelay(1, 429, "90")).toBe(90_000);
+    expect(retryDelay(1, 429, "3600")).toBe(120_000);
+    expect(retryDelay(2, 429, "5")).toBe(45_000);
+    expect(retryDelay(1, 429, "Thu, 10 Dec 2026 19:00:00 GMT")).toBe(15_000);
+  });
+  it("stays well inside the 15 minutes a cron run may take, even with Retry-After", () => {
+    let total = 0;
+    for (let n = 1; ; n++) {
+      const d = retryDelay(n, 429, "3600");
+      if (d === null) break;
+      total += d;
+    }
+    expect(total).toBe(600_000); // 10 minutes, leaving 5 for the rest of the run
+  });
+});
+
+describe("next pull, for the alert email", () => {
+  it("names production's afternoon retry before 18:00 UTC", () => {
+    expect(nextPullText("production", new Date("2026-12-10T13:45:00Z"))).toMatch(/18:45 UTC/);
+  });
+  it("says production has no more tries after the afternoon run", () => {
+    expect(nextPullText("production", new Date("2026-12-10T18:45:00Z"))).toMatch(/no more tries today/);
+  });
+  it("says staging pulls once a day", () => {
+    expect(nextPullText("staging", new Date("2026-12-10T13:50:00Z"))).toMatch(/once a day.*tomorrow/);
   });
 });

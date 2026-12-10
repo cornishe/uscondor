@@ -21,7 +21,16 @@ import {
 import { BLS_API_URL, BLS_SERIES_ID, parseBlsResponse } from "../sources/bls.js";
 import { FRED_API_URL, FRED_SERIES_ID, parseFredResponse } from "../sources/fred.js";
 import { sendAlert } from "./email.js";
-import { afterOutage, blsFailureSeverity, monthsDue, newYorkDate, overdueRefMonth, reviewReasons } from "./rules.js";
+import {
+  afterOutage,
+  blsFailureSeverity,
+  monthsDue,
+  newYorkDate,
+  nextPullText,
+  overdueRefMonth,
+  retryDelay,
+  reviewReasons,
+} from "./rules.js";
 import { publishSite } from "./site.js";
 
 export interface Env {
@@ -65,7 +74,7 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Fetch with retries; store the raw body in R2 and log the pull either way. */
+/** Fetch with retries (see retryDelay); store the raw body in R2 and log the pull either way. */
 async function pull(
   env: Env,
   source: "BLS" | "FRED",
@@ -77,11 +86,14 @@ async function pull(
   let status: number | null = null;
   let body: string | undefined;
   let error: string | null = null;
-  for (const delay of [0, 2_000, 8_000]) {
-    if (delay) await new Promise((r) => setTimeout(r, delay));
+  let tries = 0;
+  for (;;) {
+    tries++;
+    let retryAfter: string | null = null;
     try {
       const res = await fetch(url, { ...init, headers: { ...init.headers, "User-Agent": USER_AGENT } });
       status = res.status;
+      retryAfter = res.headers.get("Retry-After");
       body = await res.text();
       if (res.ok) {
         error = null;
@@ -89,9 +101,15 @@ async function pull(
       }
       error = `HTTP ${res.status}`;
     } catch (e) {
+      status = null;
       error = String(e);
     }
+    const delay = retryDelay(tries, status, retryAfter, source === "BLS");
+    if (delay === null) break;
+    console.log(`${source} try ${tries} failed (${error}); waiting ${delay / 1000}s`);
+    await new Promise((r) => setTimeout(r, delay));
   }
+  if (error !== null && tries > 1) error = `${error} after ${tries} tries`;
 
   let ok = error === null && body !== undefined;
   if (ok && source === "BLS") {
@@ -359,7 +377,7 @@ export async function runDaily(env: Env, now = new Date(), { pullData = true } =
       } else {
         report.problems.push(
           `${detail} No successful pull today (last success: ${lastOkDate ?? "never"}). ` +
-            "Nothing new is recorded or published until a pull succeeds; the job keeps retrying on schedule.",
+            `Nothing new is recorded or published until a pull succeeds; ${nextPullText(env.ENVIRONMENT, now)}.`,
         );
       }
     } else {
