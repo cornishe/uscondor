@@ -75,3 +75,45 @@ export function blsFailureSeverity(
   if (retryLaterToday && lastSuccessfulPullDate !== null && lastSuccessfulPullDate >= previousDate(today)) return "note";
   return "problem";
 }
+
+/**
+ * Waits before each further try of a failed request, in milliseconds. Brief
+ * outages clear in seconds. A 429 means the source is throttling us, which on
+ * CPI release mornings lasted longer than the short waits allowed (2026-12-10),
+ * so a 429 from a source we must have (BLS) waits longer: about 7 minutes in
+ * all, well inside the 15 minutes a cron run may take. FRED is only a
+ * cross-check, so it keeps the short waits and cannot use up that time.
+ */
+const SHORT_WAITS = [2_000, 8_000];
+const THROTTLED_WAITS = [15_000, 45_000, 120_000, 240_000];
+const MAX_RETRY_AFTER = 120_000; // Worst case with Retry-After: 10 minutes in all.
+
+/**
+ * How long to wait before the next try, or null to give up. `failures` counts
+ * the tries that have failed so far (1 after the first). `retryAfter` is the
+ * response's Retry-After header in seconds, honoured up to two minutes.
+ */
+export function retryDelay(
+  failures: number,
+  status: number | null,
+  retryAfter: string | null = null,
+  patientOn429 = true,
+): number | null {
+  const throttled = status === 429 && patientOn429;
+  const waits = throttled ? THROTTLED_WAITS : SHORT_WAITS;
+  const wait = waits[failures - 1];
+  if (wait === undefined) return null;
+  if (!throttled) return wait;
+  const asked = retryAfter !== null && /^\d+$/.test(retryAfter.trim()) ? Number(retryAfter.trim()) * 1000 : 0;
+  return Math.max(wait, Math.min(asked, MAX_RETRY_AFTER));
+}
+
+/**
+ * When the next BLS pull happens, for the alert email. Production pulls at
+ * 13:45 and 18:45 UTC, staging only at 13:50 UTC (see wrangler.toml).
+ */
+export function nextPullText(environment: string, now: Date): string {
+  if (environment === "production" && now.getUTCHours() < 18) return "the job tries again at the 18:45 UTC run";
+  if (environment === "production") return "there are no more tries today; the next is tomorrow's 13:45 UTC run";
+  return "staging pulls once a day; the next try is tomorrow's 13:50 UTC run";
+}
