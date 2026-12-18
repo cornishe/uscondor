@@ -48,6 +48,10 @@ export interface Env {
   CONTACT_LIMIT?: RateLimit;
   /** Shared with the bls-relay GitHub workflow, which posts BLS replies to /api/ingest/bls. */
   INGEST_TOKEN?: string;
+  /** GitHub fine-grained token (Actions: write on this repo only) to start bls-relay when BLS refuses us. */
+  RELAY_DISPATCH_TOKEN?: string;
+  /** Override for local testing only, like BLS_API_URL. */
+  RELAY_DISPATCH_URL?: string;
   /** Overrides for local testing only. */
   BLS_API_URL?: string;
   FRED_API_URL?: string;
@@ -345,6 +349,33 @@ async function publishDue(env: Env, today: DateStr, now: Date, report: Report) {
   }
 }
 
+const RELAY_WORKFLOW_URL = "https://api.github.com/repos/cornishe/uscondor/actions/workflows/bls-relay.yml/dispatches";
+
+/**
+ * Ask GitHub to start the bls-relay workflow for this environment now, instead
+ * of waiting for its timer (GitHub ran the timed runs hours late in December
+ * 2026). Returns null when started, or why it could not be.
+ */
+async function startBackupPull(env: Env): Promise<string | null> {
+  try {
+    const res = await fetch(env.RELAY_DISPATCH_URL ?? RELAY_WORKFLOW_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.RELAY_DISPATCH_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+        "User-Agent": USER_AGENT,
+      },
+      body: JSON.stringify({ ref: "main", inputs: { environment: env.ENVIRONMENT } }),
+    });
+    if (res.status === 204) return null;
+    return `HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`;
+  } catch (e) {
+    return String(e);
+  }
+}
+
 /** The last day (New York) with a successful BLS pull, or null if none. */
 export async function lastBlsSuccessDate(db: D1Database): Promise<DateStr | null> {
   const row = await db
@@ -388,6 +419,20 @@ export async function runDaily(
     );
 
     if (!blsPull.ok) {
+      // BLS refuses Cloudflare's shared addresses at busy times, so unless today
+      // is already covered, start the backup pull from GitHub right away. Never
+      // from a relayed run: that would loop.
+      let backupStarted = false;
+      if (blsRelay === undefined && lastOkDate !== today && env.RELAY_DISPATCH_TOKEN) {
+        const failure = await startBackupPull(env);
+        backupStarted = failure === null;
+        if (failure !== null) {
+          report.problems.push(
+            `Could not start the backup BLS pull on GitHub (${failure}). ` +
+              "If this says 401, the RELAY_DISPATCH_TOKEN has expired or was revoked: make a new one (docs/OPERATIONS.md).",
+          );
+        }
+      }
       // The production job runs again at 18:45 UTC; after that run there is no retry today.
       const retryLater = env.ENVIRONMENT === "production" && now.getUTCHours() < 18;
       const severity = blsFailureSeverity(lastOkDate, today, retryLater);
@@ -396,15 +441,22 @@ export async function runDaily(
         report.notes.push(
           lastOkDate === today
             ? `${detail} An earlier pull today succeeded, so nothing is affected.`
-            : `${detail} The job retries later today.`,
+            : backupStarted
+              ? `${detail} The backup pull from GitHub has been started.`
+              : `${detail} The job retries later today.`,
         );
       } else {
         report.problems.push(
           `${detail} No successful pull today (last success: ${lastOkDate ?? "never"}). ` +
-            `Nothing new is recorded or published until a pull succeeds; ${nextPullText(env.ENVIRONMENT, now)}.`,
+            `Nothing new is recorded or published until a pull succeeds; ${nextPullText(env.ENVIRONMENT, now, backupStarted)}.`,
         );
       }
     } else {
+      if (blsRelay !== undefined) {
+        report.news.push(
+          "Today's BLS pull came through the GitHub backup (BLS had refused the Worker's own pull).",
+        );
+      }
       await recordNewValues(env, blsPull, today, lastOkDate, now, report);
       // Publish only after a successful pull made after the cutoff, so a value
       // BLS published in time is never missed because of our own outage (SPEC §7.1).

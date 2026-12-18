@@ -110,9 +110,13 @@ export function retryDelay(
 
 /**
  * When the next BLS pull happens, for the alert email. Production pulls at
- * 13:45 and 18:45 UTC, staging only at 13:50 UTC (see wrangler.toml).
+ * 13:45 and 18:45 UTC, staging only at 13:50 UTC (see wrangler.toml). When the
+ * Worker has just started the GitHub backup pull, that comes first.
  */
-export function nextPullText(environment: string, now: Date): string {
+export function nextPullText(environment: string, now: Date, backupStarted = false): string {
+  if (backupStarted) {
+    return "the backup pull from GitHub has been started and should finish within minutes; a follow-up email confirms when it succeeds";
+  }
   if (environment === "production" && now.getUTCHours() < 18) return "the job tries again at the 18:45 UTC run";
   if (environment === "production") return "there are no more tries today; the next is tomorrow's 13:45 UTC run";
   return "staging pulls once a day; the next try is tomorrow's 13:50 UTC run";
