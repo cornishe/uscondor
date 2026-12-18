@@ -142,6 +142,11 @@ describe("next pull, for the alert email", () => {
   it("says staging pulls once a day", () => {
     expect(nextPullText("staging", new Date("2026-12-10T13:50:00Z"))).toMatch(/once a day.*tomorrow/);
   });
+  it("names the GitHub backup first when the Worker has just started it", () => {
+    for (const env of ["staging", "production"]) {
+      expect(nextPullText(env, new Date("2026-12-18T13:50:00Z"), true)).toMatch(/backup pull from GitHub has been started/);
+    }
+  });
 });
 
 describe("relay token (POST /api/ingest/bls)", () => {

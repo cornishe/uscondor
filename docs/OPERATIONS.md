@@ -5,7 +5,7 @@ Actions; nobody deploys from a laptop.
 
 ## Current status
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-18.
 
 - **Built and live:** formula v1, engine, backfill, daily job, static site, email
   alerts and the audit trail (phases 0 to 6). Production and staging both run on
@@ -26,8 +26,9 @@ Last updated: 2026-12-10.
 - **Known quirks:** a single failed BLS request is logged, not emailed. BLS
   refuses Cloudflare's shared addresses at busy times (HTTP 429, "Requests Per
   Second Limit Exceeded"), especially on CPI release mornings; the Worker retries
-  for about 7 minutes, and the `bls-relay` workflow pulls from GitHub 30 minutes
-  later if it still failed (see "Backup pull from GitHub"). D1 write
+  for about 7 minutes, then starts the `bls-relay` workflow, which pulls from
+  GitHub instead (see "Backup pull from GitHub"). BLS has also answered HTTP 403
+  (2026-12-18), which is handled the same way. D1 write
   alerts right after seeding are expected (a seed is about 85,000 writes). Cloudflare
   Bot Fight Mode must stay off, or the audit trail gets a 403.
 - **Owner:** Abbie (Boise, Mountain time). Condor's day boundaries are New York time.
@@ -50,7 +51,9 @@ Update this section whenever the phase or the expected next event changes.
 
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BLS_API_KEY`, `FRED_API_KEY`,
 `INGEST_TOKEN` (a long random string shared by `bls-relay` and the Worker; make
-one with `openssl rand -hex 32`. Without it the backup pull is off).
+one with `openssl rand -hex 32`. Without it the backup pull is off),
+`RELAY_DISPATCH_TOKEN` (a GitHub fine-grained token that lets the Worker start
+the backup pull; see "Backup pull from GitHub").
 The Cloudflare token needs: Account – Workers Scripts Edit, D1 Edit, Workers R2
 Storage Edit; Zone (uscondor.org) – Workers Routes Edit, DNS Edit, Cache Purge.
 
@@ -100,7 +103,11 @@ Worker pull failed while the same key worked from a home connection). Waiting
 longer (the Worker retries a 429 for about 7 minutes) may not be enough.
 
 So the `bls-relay` workflow runs on GitHub, whose addresses BLS treats
-separately, 30 minutes after each Worker pull. For each environment it:
+separately. **When the Worker's own BLS pull fails, the Worker starts it right
+away** through GitHub's API (a started run begins within seconds). It is also
+timed for 30 minutes after each Worker pull, as a second safety net, but GitHub
+runs timed workflows late, often by hours (December 2026: 3 to 15 hours), so
+the timer alone is not enough. For each environment the workflow:
 
 1. Asks the Worker (`POST /api/ingest/bls` with an empty body and the
    `INGEST_TOKEN`) whether a BLS pull already succeeded today. If so it stops
@@ -110,12 +117,25 @@ separately, 30 minutes after each Worker pull. For each environment it:
    daily job on it: stores it in R2, logs it in `source_pulls` (marked
    "relayed by GitHub Actions"), records or queues new values, and publishes.
 
+On a bad morning you get two emails: the Worker's "BLS request failed ... the
+backup pull from GitHub has been started", then "Today's BLS pull came through
+the GitHub backup". If the second one doesn't come within the hour, look at the
+`bls-relay` run in the Actions tab.
+
 If BLS refuses GitHub too, the run fails and shows as failed in the Actions tab.
 GitHub emails failures of a scheduled workflow only to whoever last changed its
 schedule, which may not be the owner, so don't count on that email. The
 Worker's own failure email from the 18:45 UTC run still arrives as before.
 To pull right away (for example, after a morning of 429s), run Actions →
 `bls-relay` → Run workflow.
+
+**The `RELAY_DISPATCH_TOKEN`** is a GitHub fine-grained personal access token:
+resource owner `cornishe`, repository access only `cornishe/uscondor`,
+repository permission Actions: Read and write (Metadata: Read-only comes with
+it), nothing else. Save it as the `RELAY_DISPATCH_TOKEN` repository secret;
+`deploy` copies it to both Workers. If it expires or is revoked, the alert says
+"Could not start the backup BLS pull on GitHub (HTTP 401 ...)": make a new token
+the same way, replace the secret, and re-run `deploy`.
 
 Staging's endpoint has its own hostname, `staging-ingest.uscondor.org`, because
 `staging.uscondor.org` is behind Cloudflare Access, which GitHub can't log in

@@ -5,7 +5,9 @@ name: bls-relay
 # (CPI release mornings) BLS refuses the Worker's own pull with HTTP 429
 # ("Requests Per Second Limit Exceeded"; first seen 2026-12-10).
 #
-# Runs 30 minutes after each Worker pull. It first asks the Worker whether a
+# The Worker starts it as soon as its own BLS pull fails (RELAY_DISPATCH_TOKEN).
+# It is also timed for 30 minutes after each Worker pull, as a second safety
+# net, though GitHub often runs timed workflows hours late. It first asks the Worker whether a
 # BLS pull has already succeeded today (New York); if so it does nothing and
 # BLS is not contacted. Otherwise it fetches from BLS and posts the raw reply to
 # the Worker, which checks, stores, logs and publishes it like its own pull.
