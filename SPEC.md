@@ -1,7 +1,7 @@
 # Condor Specification
 
-**Formula version:** 1 (draft)
-**Status:** Draft for review. Nothing is published until this document is approved and the launch date is set.
+**Formula version:** 1
+**Status:** Approved. Formula version 1 governs every value from the launch date, 2027-01-01, onward.
 
 Condor (CONstant DOllar Reference) is a unit of account for the United States whose value in US dollars rises and falls with the Consumer Price Index. It is modeled on Chile's Unidad de Fomento (UF).
 
@@ -101,7 +101,7 @@ Applying a late value in the middle of a month would mean changing values that w
 
 ### 7.3 Reconstructed and published values
 
-- **Launch date** (to be set): the first date whose value is published live under this specification.
+- **Launch date:** 2027-01-01, the first date whose value is published live under this specification. It is recorded once in the database and can never be changed.
 - Values before the launch date are **reconstructed**: computed by this formula from the Series as retrieved at backfill time. BLS historical release dates are not reliably recorded, so the backfill assumes every value that exists in the Series was published before its cutoff. Months for which BLS published no value (for example, October 2025) are treated as missing.
 - Values from the launch date onward are **published** and permanent.
 - Every value is labeled `reconstructed` or `published` in all data files.
