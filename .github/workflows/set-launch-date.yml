@@ -1,0 +1,81 @@
+name: set-launch-date
+
+# Sets the launch date (SPEC §7.3): the first date whose value is "published".
+# From that date on, every value is permanent. This can be done ONCE per
+# environment; the database refuses any later change (migration 0002).
+# Run it for staging first, check staging, then run it for production.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, production]
+        required: true
+      launch_date:
+        description: "First published date, YYYY-MM-01 (must be after today, New York time)"
+        required: true
+      confirm:
+        description: 'Type PUBLISH to confirm. This cannot be undone.'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  WRANGLER_SEND_METRICS: "false"
+  ENVIRONMENT: ${{ inputs.environment }}
+  LAUNCH_DATE: ${{ inputs.launch_date }}
+  CONFIRM: ${{ inputs.confirm }}
+
+concurrency:
+  group: set-launch-date-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$CONFIRM" = PUBLISH ] || fail "confirm must be exactly PUBLISH"
+          [[ "$LAUNCH_DATE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-01$ ]] || fail "launch_date must be the first of a month, YYYY-MM-01"
+          today=$(TZ=America/New_York date +%Y-%m-%d)
+          [[ "$LAUNCH_DATE" > "$today" ]] || fail "launch_date must be after today ($today, New York time)"
+          [ "$ENVIRONMENT" = production ] && echo "ENV_FLAG=--env=" >> "$GITHUB_ENV" || echo "ENV_FLAG=--env=staging" >> "$GITHUB_ENV"
+
+      - name: Check it is not already set and the database is protected
+        run: |
+          set -euo pipefail
+          q() { npx wrangler d1 execute DB --remote "$ENV_FLAG" --json --command "$1" | jq -r "$2"; }
+          existing=$(q "SELECT value FROM state WHERE key = 'launch_date'" '.[0].results[0].value // empty')
+          [ -z "$existing" ] || { echo "::error::launch_date is already set to $existing and cannot be changed"; exit 1; }
+          guards=$(q "SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'state_launch_date_%'" '.[0].results[0].n')
+          [ "$guards" -eq 3 ] || { echo "::error::The launch_date protection (migration 0002) is not applied; run deploy first"; exit 1; }
+
+      - name: Set the launch date
+        run: |
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          npx wrangler d1 execute DB --remote "$ENV_FLAG" --command \
+            "INSERT INTO state (key, value, updated_at) VALUES ('launch_date', '$LAUNCH_DATE', '$now')"
+
+      - name: Show the result
+        run: |
+          npx wrangler d1 execute DB --remote "$ENV_FLAG" --json --command \
+            "SELECT key, value, updated_at FROM state WHERE key = 'launch_date'" \
+            | jq '.[0].results' | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "Values from $LAUNCH_DATE on are now **published** and permanent in $ENVIRONMENT."
+            echo "The site and CSVs pick this up at the next scheduled run, or run \`rebuild-site\` now."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -5,23 +5,22 @@ Actions; nobody deploys from a laptop.
 
 ## Current status
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-20.
 
 - **Built and live:** formula v1, engine, backfill, daily job, static site, email
-  alerts and the audit trail (phases 0 to 6). Production and staging both run on
-  their schedules.
-- **Values are still "reconstructed".** The `launch_date` in the `state` table is
-  not set yet. Until it is, no value counts as officially "published".
-- **Phase 7 (now):** watch staging through the December 2026 CPI release, then pick
-  the launch date.
+  alerts, the audit trail and the GitHub backup pull. Production and staging both
+  run on their schedules.
+- **November CPI is recorded:** 336.04, released 2026-12-10 and pulled that day by
+  `bls-relay` in both environments. No review was needed. It is lower than
+  October's 337.511, so Condor drifts down about 0.4% during January 2027. That is
+  correct: unadjusted prices fell that month.
+- **Phase 7 (now):** launch on **2027-01-01** (SPEC §7.3). Until the launch date is
+  set, every value is "reconstructed".
 - **What to expect:**
-  - 2026-12-10: BLS published November CPI, but every pull that day (both
-    environments) got HTTP 429. If `bls-relay` pulls it the same day, it is
-    recorded normally. If the first successful pull is later, the value goes to
-    review as "first seen after an outage": `accept` it with `release_date`
-    2026-12-10.
-  - About 2026-12-26: the job publishes January 2027 values (they use November CPI)
-    and sends a "Published 2027-01" email.
+  - About 2026-12-26: the job publishes January 2027 values and sends a
+    "Published 2027-01" email.
+  - Then set the launch date (see "Setting the launch date"). It must be done
+    before 2026-12-31 at 10 pm Mountain (midnight New York).
   - Anything else in the inbox is worth a look (see "Resolving alerts").
 - **Known quirks:** a single failed BLS request is logged, not emailed. BLS
   refuses Cloudflare's shared addresses at busy times (HTTP 429, "Requests Per
@@ -252,6 +251,26 @@ Done 2026-12-05: widget "Condor contact" on `uscondor.org`, site key in `wrangle
 
 If the form answers "not available right now", the secret or the email settings
 are missing; check the `deploy` run's warnings.
+
+## Setting the launch date
+
+The launch date (SPEC §7.3) is the first date whose value is "published". From
+then on every value is permanent. The `set-launch-date` workflow writes it, and
+the database refuses any later change or removal (migration 0002), so it can be
+done only once per environment.
+
+1. Check that the month before launch was published normally (for 2027-01-01, the
+   "Published 2027-01" email around 2026-12-26) and that nothing is waiting in
+   review.
+2. Run `set-launch-date` with environment `staging`, the date (YYYY-MM-01, after
+   today in New York time) and `PUBLISH` in the confirm box.
+3. Check staging: `rebuild-site` for staging, then the CSVs show `published` from
+   the launch date on.
+4. Run it again with environment `production`, then `rebuild-site` for
+   production (or wait for the next scheduled run).
+
+The site starts saying "published in advance" on the launch date itself; before
+then it still describes every value as reconstructed.
 
 ## Audit trail
 
