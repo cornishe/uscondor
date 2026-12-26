@@ -19,7 +19,8 @@ Last updated: 2026-12-20.
 - **What to expect:**
   - About 2026-12-26: the job publishes January 2027 values and sends a
     "Published 2027-01" email.
-  - Then set the launch date (see "Setting the launch date"). It must be done
+  - Then set the launch date (see "Setting the launch date"). Staging was set
+    on 2026-12-26; production follows once staging's CSVs check out. It must be done
     before 2026-12-31 at 10 pm Mountain (midnight New York).
   - Anything else in the inbox is worth a look (see "Resolving alerts").
 - **Known quirks:** a single failed BLS request is logged, not emailed. BLS

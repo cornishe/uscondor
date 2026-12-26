@@ -48,11 +48,11 @@ export function monthlyCsv(values: DailyValue[], launchDate?: string): string {
 }
 
 /** One row per year: the January 1 value, and what $1 on that date buys in January-1913 dollars. */
-export function yearlyCsv(values: DailyValue[]): string {
-  const lines = ["year,condor_jan_1,usd_in_1913_dollars"];
+export function yearlyCsv(values: DailyValue[], launchDate?: string): string {
+  const lines = ["year,condor_jan_1,usd_in_1913_dollars,status"];
   for (const v of values) {
     if (!v.date.endsWith("-01-01")) continue;
-    lines.push([v.date.slice(0, 4), v.condor, (1 / v.raw).toFixed(4)].join(","));
+    lines.push([v.date.slice(0, 4), v.condor, (1 / v.raw).toFixed(4), statusFor(v.date, launchDate)].join(","));
   }
   return lines.join("\n") + "\n";
 }

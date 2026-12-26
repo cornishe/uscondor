@@ -11,6 +11,9 @@ export const REPO_URL = "https://github.com/cornishe/uscondor";
 
 type Status = "reconstructed" | "published";
 
+/** Change this when the CSV columns change, so the next run rewrites the files. */
+const CSV_FORMAT = "f2";
+
 /** Returns a description of what was written. Throws if the site cannot be built. */
 export async function publishSite(env: Env, now: Date): Promise<string> {
   const today = newYorkDate(now);
@@ -60,9 +63,9 @@ export async function publishSite(env: Env, now: Date): Promise<string> {
     ),
   });
 
-  // CSVs only change when a month is published (or the launch date is set), so
-  // rebuild them only then, or if they are missing.
-  const csvKey = `${lastMonth} ${launchDate ?? "-"}`;
+  // CSVs only change when a month is published, the launch date is set or their
+  // format changes, so rebuild them only then, or if they are missing.
+  const csvKey = `${lastMonth} ${launchDate ?? "-"} ${CSV_FORMAT}`;
   const stored = (csvThrough!.results[0] as { value: string } | undefined)?.value;
   const missing = (await env.SITE.head("data/checksums.txt")) === null;
   let full: DailyValue[] | null = null;

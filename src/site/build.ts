@@ -20,7 +20,7 @@ export interface BuildArgs {
   environment: string;
   launchDate: string | null;
   repoUrl: string;
-  /** At least: 31 days before today through the last published date, plus every January 1. */
+  /** At least: 31 days before today through the last published date, plus every January 1. Repeated dates are fine. */
   daily: Pick<DailyValue, "date" | "condor" | "raw">[];
   periods: PeriodRow[];
   revisions: Revision[];
@@ -35,6 +35,8 @@ export function buildSiteInput(a: BuildArgs): SiteInput {
   // The launch date decides, as in the CSVs, not the stored row: the launch month
   // is stored before the launch date is set, and stored rows can't be changed.
   const status = (d: string): DayRow["status"] => (a.launchDate !== null && d >= a.launchDate ? "published" : "reconstructed");
+  // In January the callers' two queries (every January 1, and recent days) both return this year's January 1.
+  const daily = [...new Map(a.daily.map((d) => [d.date, d])).values()].sort((x, y) => (x.date < y.date ? -1 : 1));
   const months: MonthRow[] = a.periods.map((p) => ({
     month: p.month,
     raw: p.target,
@@ -49,9 +51,9 @@ export function buildSiteInput(a: BuildArgs): SiteInput {
     environment: a.environment,
     launchDate: a.launchDate,
     repoUrl: a.repoUrl,
-    days: a.daily.filter((d) => d.date >= start).map((d) => ({ date: d.date, condor: d.condor, raw: d.raw, status: status(d.date) })),
+    days: daily.filter((d) => d.date >= start).map((d) => ({ date: d.date, condor: d.condor, raw: d.raw, status: status(d.date) })),
     months,
-    years: a.daily
+    years: daily
       .filter((d) => d.date.endsWith("-01-01") && d.date <= a.today)
       .map((d) => ({ year: Number(d.date.slice(0, 4)), condor: d.condor, raw: d.raw })),
     revisions: a.revisions,
@@ -93,7 +95,7 @@ export async function siteFiles(input: SiteInput, fullDaily: DailyValue[] | null
     const csvs = [
       { key: "data/daily.csv", body: dailyCsv(fullDaily, launch) },
       { key: "data/monthly.csv", body: monthlyCsv(fullDaily, launch) },
-      { key: "data/yearly.csv", body: yearlyCsv(fullDaily) },
+      { key: "data/yearly.csv", body: yearlyCsv(fullDaily, launch) },
     ];
     const sums = await Promise.all(csvs.map(async (c) => `${await sha256(c.body)}  ${c.key.slice(5)}`));
     for (const c of csvs) files.push({ ...c, contentType: "text/csv; charset=utf-8", cacheControl: "public, max-age=3600" });
