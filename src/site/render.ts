@@ -85,7 +85,7 @@ export interface LatestJson {
   formula_version: number;
   cpi_ref_month: string;
   cpi_value: number;
-  scheduled: { date: string; condor: string }[];
+  scheduled: { date: string; condor: string; status: string }[];
   generated_at: string;
 }
 
@@ -100,7 +100,7 @@ export function latestJson(input: SiteInput): LatestJson {
     formula_version: 1,
     cpi_ref_month: month.cpiRefMonth,
     cpi_value: month.cpiValue,
-    scheduled: input.days.filter((d) => d.date > input.today).map((d) => ({ date: d.date, condor: d.condor })),
+    scheduled: input.days.filter((d) => d.date > input.today).map((d) => ({ date: d.date, condor: d.condor, status: d.status })),
     generated_at: input.generatedAt,
   };
 }

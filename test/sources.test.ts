@@ -121,7 +121,7 @@ describe("CSV output (SPEC §11)", () => {
     expect(monthly).toHaveLength(1 + 25);
     expect(monthly[1]).toMatch(/^1913-01,1\.0000,1\.0000,reconstructed,1913-01,10,1$/);
     const yearly = yearlyCsv(values).trimEnd().split("\n");
-    expect(yearly).toEqual(["year,condor_jan_1,usd_in_1913_dollars", "1913,1.0000,1.0000", expect.stringMatching(/^1914,/), expect.stringMatching(/^1915,/)]);
+    expect(yearly).toEqual(["year,condor_jan_1,usd_in_1913_dollars,status", "1913,1.0000,1.0000,reconstructed", expect.stringMatching(/^1914,/), expect.stringMatching(/^1915,/)]);
   });
 
   it("quotes CPI footnotes", () => {

@@ -77,5 +77,5 @@ jobs:
           {
             echo ""
             echo "Values from $LAUNCH_DATE on are now **published** and permanent in $ENVIRONMENT."
-            echo "The site and CSVs pick this up at the next scheduled run, or run \`rebuild-site\` now."
+            echo "The site and CSVs pick this up at the next scheduled run. (\`rebuild-site\` refreshes only the page and latest.json.)"
           } >> "$GITHUB_STEP_SUMMARY"
