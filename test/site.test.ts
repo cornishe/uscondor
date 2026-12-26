@@ -64,3 +64,35 @@ describe("site", () => {
     return expect(siteFiles(buildSiteInput({ ...args, today: "2027-02-01" }), null)).rejects.toThrow(/No value/);
   });
 });
+
+describe("launch month published before the launch date was set (SPEC §7.3)", () => {
+  // January 2027 was stored on 2026-12-26, before launch_date existed, so its
+  // rows say "reconstructed" and are append-only. The launch date decides.
+  const build = async (today: string, launchDate: string | null) => {
+    const day = (date: string, condor: string) => ({ date, condor, raw: Number(condor), status: "reconstructed" as const });
+    const site = buildSiteInput({
+      today,
+      generatedAt: `${today}T06:00:00Z`,
+      environment: "production",
+      launchDate,
+      repoUrl: "https://example.org",
+      daily: [day("1913-01-01", "1.0000"), day("2026-12-31", "34.4400"), day("2027-01-01", "34.4350"), day("2027-01-02", "34.4302")],
+      periods: [
+        { month: "1913-01", cpiRefMonth: "1913-01", cpiValue: 9.8, target: 1 },
+        { month: "2026-12", cpiRefMonth: "2026-10", cpiValue: 337.511, target: 34.4399 },
+        { month: "2027-01", cpiRefMonth: "2026-11", cpiValue: 336.04, target: 34.2898 },
+      ],
+      revisions: [],
+    });
+    const latest = (await siteFiles(site, null)).find((f) => f.key === "data/latest.json")!;
+    return { site, status: JSON.parse(latest.body).status as string };
+  };
+  it("latest.json says published from the launch date on, whatever the stored row says", async () => {
+    expect((await build("2027-01-01", "2027-01-01")).status).toBe("published");
+    expect((await build("2027-01-02", "2027-01-01")).status).toBe("published");
+  });
+  it("stays reconstructed before the launch date, or with none set", async () => {
+    expect((await build("2026-12-31", "2027-01-01")).status).toBe("reconstructed");
+    expect((await build("2027-01-01", null)).status).toBe("reconstructed");
+  });
+});

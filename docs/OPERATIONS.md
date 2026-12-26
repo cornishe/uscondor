@@ -264,10 +264,16 @@ done only once per environment.
    review.
 2. Run `set-launch-date` with environment `staging`, the date (YYYY-MM-01, after
    today in New York time) and `PUBLISH` in the confirm box.
-3. Check staging: `rebuild-site` for staging, then the CSVs show `published` from
-   the launch date on.
-4. Run it again with environment `production`, then `rebuild-site` for
-   production (or wait for the next scheduled run).
+3. Check staging: after its next scheduled run (05:05 or 13:50 UTC), `daily.csv`
+   shows `published` from the launch date on. `rebuild-site` does not refresh the
+   CSVs; it rebuilds only the page and `latest.json`.
+4. Run it again with environment `production`. Its CSVs follow at the next
+   scheduled run (05:05, 13:45 or 18:45 UTC).
+
+The launch month is stored before the launch date is set, so its rows in
+`daily_values` and `periods` keep the status `reconstructed` for good (they are
+append-only). The website, `latest.json` and the CSVs ignore that column and use
+the launch date instead.
 
 The site starts saying "published in advance" on the launch date itself; before
 then it still describes every value as reconstructed.

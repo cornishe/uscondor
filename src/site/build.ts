@@ -21,7 +21,7 @@ export interface BuildArgs {
   launchDate: string | null;
   repoUrl: string;
   /** At least: 31 days before today through the last published date, plus every January 1. */
-  daily: (Pick<DailyValue, "date" | "condor" | "raw"> & { status: DayRow["status"] })[];
+  daily: Pick<DailyValue, "date" | "condor" | "raw">[];
   periods: PeriodRow[];
   revisions: Revision[];
   /** Public Turnstile site key; the contact form is shown only when set. */
@@ -32,6 +32,8 @@ export function buildSiteInput(a: BuildArgs): SiteInput {
   const from = new Date(`${a.today}T12:00:00Z`);
   from.setUTCDate(from.getUTCDate() - 31);
   const start = from.toISOString().slice(0, 10);
+  // The launch date decides, as in the CSVs, not the stored row: the launch month
+  // is stored before the launch date is set, and stored rows can't be changed.
   const status = (d: string): DayRow["status"] => (a.launchDate !== null && d >= a.launchDate ? "published" : "reconstructed");
   const months: MonthRow[] = a.periods.map((p) => ({
     month: p.month,
@@ -47,7 +49,7 @@ export function buildSiteInput(a: BuildArgs): SiteInput {
     environment: a.environment,
     launchDate: a.launchDate,
     repoUrl: a.repoUrl,
-    days: a.daily.filter((d) => d.date >= start).map((d) => ({ date: d.date, condor: d.condor, raw: d.raw, status: d.status })),
+    days: a.daily.filter((d) => d.date >= start).map((d) => ({ date: d.date, condor: d.condor, raw: d.raw, status: status(d.date) })),
     months,
     years: a.daily
       .filter((d) => d.date.endsWith("-01-01") && d.date <= a.today)
