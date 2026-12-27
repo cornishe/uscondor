@@ -1,155 +1,186 @@
 {
-  "date": "2026-12-26",
-  "condor": "34.4305",
+  "date": "2026-12-27",
+  "condor": "34.4324",
   "status": "reconstructed",
   "formula_version": 1,
   "cpi_ref_month": "2026-10",
   "cpi_value": 337.511,
   "scheduled": [
     {
-      "date": "2026-12-27",
-      "condor": "34.4324"
-    },
-    {
       "date": "2026-12-28",
-      "condor": "34.4343"
+      "condor": "34.4343",
+      "status": "reconstructed"
     },
     {
       "date": "2026-12-29",
-      "condor": "34.4361"
+      "condor": "34.4361",
+      "status": "reconstructed"
     },
     {
       "date": "2026-12-30",
-      "condor": "34.4380"
+      "condor": "34.4380",
+      "status": "reconstructed"
     },
     {
       "date": "2026-12-31",
-      "condor": "34.4399"
+      "condor": "34.4399",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-01",
-      "condor": "34.4350"
+      "condor": "34.4350",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-02",
-      "condor": "34.4302"
+      "condor": "34.4302",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-03",
-      "condor": "34.4253"
+      "condor": "34.4253",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-04",
-      "condor": "34.4205"
+      "condor": "34.4205",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-05",
-      "condor": "34.4156"
+      "condor": "34.4156",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-06",
-      "condor": "34.4108"
+      "condor": "34.4108",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-07",
-      "condor": "34.4059"
+      "condor": "34.4059",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-08",
-      "condor": "34.4011"
+      "condor": "34.4011",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-09",
-      "condor": "34.3963"
+      "condor": "34.3963",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-10",
-      "condor": "34.3914"
+      "condor": "34.3914",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-11",
-      "condor": "34.3866"
+      "condor": "34.3866",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-12",
-      "condor": "34.3817"
+      "condor": "34.3817",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-13",
-      "condor": "34.3769"
+      "condor": "34.3769",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-14",
-      "condor": "34.3720"
+      "condor": "34.3720",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-15",
-      "condor": "34.3672"
+      "condor": "34.3672",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-16",
-      "condor": "34.3623"
+      "condor": "34.3623",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-17",
-      "condor": "34.3575"
+      "condor": "34.3575",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-18",
-      "condor": "34.3527"
+      "condor": "34.3527",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-19",
-      "condor": "34.3478"
+      "condor": "34.3478",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-20",
-      "condor": "34.3430"
+      "condor": "34.3430",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-21",
-      "condor": "34.3381"
+      "condor": "34.3381",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-22",
-      "condor": "34.3333"
+      "condor": "34.3333",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-23",
-      "condor": "34.3285"
+      "condor": "34.3285",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-24",
-      "condor": "34.3236"
+      "condor": "34.3236",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-25",
-      "condor": "34.3188"
+      "condor": "34.3188",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-26",
-      "condor": "34.3140"
+      "condor": "34.3140",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-27",
-      "condor": "34.3091"
+      "condor": "34.3091",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-28",
-      "condor": "34.3043"
+      "condor": "34.3043",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-29",
-      "condor": "34.2995"
+      "condor": "34.2995",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-30",
-      "condor": "34.2946"
+      "condor": "34.2946",
+      "status": "reconstructed"
     },
     {
       "date": "2027-01-31",
-      "condor": "34.2898"
+      "condor": "34.2898",
+      "status": "reconstructed"
     }
   ],
-  "generated_at": "2026-12-26T18:45:52.000Z"
+  "generated_at": "2026-12-27T18:45:52.000Z"
 }
