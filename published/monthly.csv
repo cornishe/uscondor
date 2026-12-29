@@ -1367,4 +1367,4 @@ month,condor_first_day,condor_last_day,status_last_day,cpi_ref_month,cpi_value,f
 2026-10,34.0768,34.1816,reconstructed,2026-08,334.98,1
 2026-11,34.1883,34.3816,reconstructed,2026-09,336.94,1
 2026-12,34.3835,34.4399,reconstructed,2026-10,337.511,1
-2027-01,34.4350,34.2898,reconstructed,2026-11,336.04,1
+2027-01,34.4350,34.2898,published,2026-11,336.04,1
