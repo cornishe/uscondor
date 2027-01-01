@@ -1,16 +1,11 @@
 {
-  "date": "2026-12-31",
-  "condor": "34.4399",
-  "status": "reconstructed",
+  "date": "2027-01-01",
+  "condor": "34.4350",
+  "status": "published",
   "formula_version": 1,
-  "cpi_ref_month": "2026-10",
-  "cpi_value": 337.511,
+  "cpi_ref_month": "2026-11",
+  "cpi_value": 336.04,
   "scheduled": [
-    {
-      "date": "2027-01-01",
-      "condor": "34.4350",
-      "status": "published"
-    },
     {
       "date": "2027-01-02",
       "condor": "34.4302",
@@ -162,5 +157,5 @@
       "status": "published"
     }
   ],
-  "generated_at": "2026-12-31T18:45:52.000Z"
+  "generated_at": "2027-01-01T18:45:52.000Z"
 }
