@@ -24,6 +24,7 @@ import { sendAlert } from "./email.js";
 import {
   afterOutage,
   blsFailureSeverity,
+  missedPullDay,
   monthsDue,
   newYorkDate,
   nextPullText,
@@ -137,6 +138,9 @@ async function pull(
       error = String(e);
     }
   }
+
+  // The relay does not pass on BLS's status code, so claim none for a failed relay.
+  if (relayed !== undefined && !ok) status = null;
 
   let hash: string | null = null;
   let key: string | null = null;
@@ -437,30 +441,39 @@ export async function runDaily(
       const retryLater = env.ENVIRONMENT === "production" && now.getUTCHours() < 18;
       const severity = blsFailureSeverity(lastOkDate, today, retryLater);
       const detail = `BLS request failed (${blsPull.error}).`;
-      if (severity === "note") {
+      if (blsRelay !== undefined) {
+        report.problems.push(
+          `BLS refused the Worker, and the backup pull from GitHub failed too (${blsPull.error}). ` +
+            `Last successful pull: ${lastOkDate ?? "never"}. Nothing new is recorded or published until a pull succeeds; ` +
+            `${nextPullText(env.ENVIRONMENT, now)}.`,
+        );
+      } else if (backupStarted) {
+        // Not an alert: the backup reports its own success or failure, and the
+        // just-after-midnight run reports a day that ended with no pull at all.
+        report.notes.push(`${detail} The backup pull from GitHub has been started.`);
+      } else if (severity === "note") {
         report.notes.push(
           lastOkDate === today
             ? `${detail} An earlier pull today succeeded, so nothing is affected.`
-            : backupStarted
-              ? `${detail} The backup pull from GitHub has been started.`
-              : `${detail} The job retries later today.`,
+            : `${detail} The job retries later today.`,
         );
       } else {
         report.problems.push(
           `${detail} No successful pull today (last success: ${lastOkDate ?? "never"}). ` +
-            `Nothing new is recorded or published until a pull succeeds; ${nextPullText(env.ENVIRONMENT, now, backupStarted)}.`,
+            `Nothing new is recorded or published until a pull succeeds; ${nextPullText(env.ENVIRONMENT, now)}.`,
         );
       }
     } else {
-      if (blsRelay !== undefined) {
-        report.news.push(
-          "Today's BLS pull came through the GitHub backup (BLS had refused the Worker's own pull).",
-        );
-      }
       await recordNewValues(env, blsPull, today, lastOkDate, now, report);
       // Publish only after a successful pull made after the cutoff, so a value
       // BLS published in time is never missed because of our own outage (SPEC §7.1).
       await publishDue(env, today, now, report);
+      // Last, so an email about new CPI or a published month is titled with that.
+      if (blsRelay !== undefined) {
+        report.news.push(
+          "BLS pull OK through the GitHub backup: BLS had refused the Worker's own pull. Nothing to do.",
+        );
+      }
     }
 
     const latest = await env.DB.prepare("SELECT max(ref_month) AS m FROM cpi_observations").first<{ m: string }>();
@@ -473,6 +486,19 @@ export async function runDaily(
     }
   } catch (e) {
     report.problems.push(`The daily job failed: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+  }
+
+  if (!pullData) try {
+    const lastOkDate = await lastBlsSuccessDate(env.DB);
+    const missed = missedPullDay(lastOkDate, today);
+    if (missed) {
+      report.problems.push(
+        `No BLS pull succeeded on ${missed}, neither the Worker's nor the GitHub backup (last success: ${lastOkDate}). ` +
+          `Check the bls-relay runs in GitHub Actions; ${nextPullText(env.ENVIRONMENT, now)}.`,
+      );
+    }
+  } catch (e) {
+    report.problems.push(`Could not check for missed BLS pulls: ${String(e)}`);
   }
 
   try {

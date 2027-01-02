@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   afterOutage,
   blsFailureSeverity,
+  missedPullDay,
   monthsDue,
   newYorkDate,
   nextPullText,
@@ -133,19 +134,25 @@ describe("retrying a failed request", () => {
 });
 
 describe("next pull, for the alert email", () => {
-  it("names production's afternoon retry before 18:00 UTC", () => {
-    expect(nextPullText("production", new Date("2026-12-10T13:45:00Z"))).toMatch(/18:45 UTC/);
+  const at = (env: string, t: string) => nextPullText(env, new Date(t));
+  it("names the Worker's next run in Mountain time", () => {
+    expect(at("production", "2026-12-10T13:45:00Z")).toBe("the next try is Thursday 11:45 AM Mountain");
+    expect(at("production", "2026-12-10T18:45:00Z")).toBe("the next try is Friday 6:45 AM Mountain");
+    expect(at("staging", "2026-12-10T13:50:00Z")).toBe("the next try is Friday 6:50 AM Mountain");
   });
-  it("says production has no more tries after the afternoon run", () => {
-    expect(nextPullText("production", new Date("2026-12-10T18:45:00Z"))).toMatch(/no more tries today/);
+  it("is right for relays that report late in the evening, and in summer", () => {
+    expect(at("production", "2027-01-01T00:32:00Z")).toBe("the next try is Friday 6:45 AM Mountain");
+    expect(at("staging", "2027-07-01T13:50:00Z")).toBe("the next try is Friday 7:50 AM Mountain");
   });
-  it("says staging pulls once a day", () => {
-    expect(nextPullText("staging", new Date("2026-12-10T13:50:00Z"))).toMatch(/once a day.*tomorrow/);
+});
+
+describe("a day that ended with no BLS pull", () => {
+  it("is reported by the run just after midnight", () => {
+    expect(missedPullDay("2027-01-01", "2027-01-03")).toBe("2027-01-02");
   });
-  it("names the GitHub backup first when the Worker has just started it", () => {
-    for (const env of ["staging", "production"]) {
-      expect(nextPullText(env, new Date("2026-12-18T13:50:00Z"), true)).toMatch(/backup pull from GitHub has been started/);
-    }
+  it("is not reported when yesterday had one", () => {
+    expect(missedPullDay("2027-01-02", "2027-01-03")).toBeNull();
+    expect(missedPullDay("2027-01-03", "2027-01-03")).toBeNull();
   });
 });
 

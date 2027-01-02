@@ -108,18 +108,36 @@ export function retryDelay(
   return Math.max(wait, Math.min(asked, MAX_RETRY_AFTER));
 }
 
+/** The Worker's own BLS pulls, in UTC (see the crons in wrangler.toml). */
+const PULL_TIMES_UTC: Record<string, [number, number][]> = {
+  production: [[13, 45], [18, 45]],
+  staging: [[13, 50]],
+};
+
+/** When the Worker next pulls from BLS after `now`, for the alert email. The operator is in Mountain time. */
+export function nextPullText(environment: string, now: Date): string {
+  const times = PULL_TIMES_UTC[environment === "production" ? "production" : "staging"]!;
+  const next = [0, 1]
+    .flatMap((d) => times.map(([h, m]) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + d, h, m)))
+    .find((t) => t > now.getTime())!;
+  const when = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Boise",
+    weekday: "long",
+    hour: "numeric",
+    minute: "2-digit",
+  })
+    .format(next)
+    .replace(/\s/g, " "); // newer ICU puts a narrow no-break space before AM/PM
+  return `the next try is ${when} Mountain`;
+}
+
 /**
- * When the next BLS pull happens, for the alert email. Production pulls at
- * 13:45 and 18:45 UTC, staging only at 13:50 UTC (see wrangler.toml). When the
- * Worker has just started the GitHub backup pull, that comes first.
+ * The New York day that ended without a successful BLS pull, or null. Checked
+ * by the just-after-midnight run, so a backup pull that was started but never
+ * ran or never reported back is noticed the same night.
  */
-export function nextPullText(environment: string, now: Date, backupStarted = false): string {
-  if (backupStarted) {
-    return "the backup pull from GitHub has been started and should finish within minutes; a follow-up email confirms when it succeeds";
-  }
-  if (environment === "production" && now.getUTCHours() < 18) return "the job tries again at the 18:45 UTC run";
-  if (environment === "production") return "there are no more tries today; the next is tomorrow's 13:45 UTC run";
-  return "staging pulls once a day; the next try is tomorrow's 13:50 UTC run";
+export function missedPullDay(lastSuccessfulPullDate: DateStr | null, today: DateStr): DateStr | null {
+  return afterOutage(lastSuccessfulPullDate, today) ? previousDate(today) : null;
 }
 
 async function sha256Bytes(text: string): Promise<Uint8Array> {
