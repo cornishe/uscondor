@@ -5,24 +5,20 @@ Actions; nobody deploys from a laptop.
 
 ## Current status
 
-Last updated: 2026-12-20.
+Last updated: 2027-01-02.
 
-- **Built and live:** formula v1, engine, backfill, daily job, static site, email
-  alerts, the audit trail and the GitHub backup pull. Production and staging both
-  run on their schedules.
-- **November CPI is recorded:** 336.04, released 2026-12-10 and pulled that day by
-  `bls-relay` in both environments. No review was needed. It is lower than
-  October's 337.511, so Condor drifts down about 0.4% during January 2027. That is
-  correct: unadjusted prices fell that month.
-- **Phase 7 (now):** launch on **2027-01-01** (SPEC §7.3). Until the launch date is
-  set, every value is "reconstructed".
-- **What to expect:**
-  - About 2026-12-26: the job publishes January 2027 values and sends a
-    "Published 2027-01" email.
-  - Then set the launch date (see "Setting the launch date"). Staging was set
-    on 2026-12-26; production follows once staging's CSVs check out. It must be done
-    before 2026-12-31 at 10 pm Mountain (midnight New York).
-  - Anything else in the inbox is worth a look (see "Resolving alerts").
+- **Launched 2027-01-01.** The launch date is set for good in both environments
+  (staging on 2026-12-26, production on 2026-12-28). Values from that date on are
+  published and permanent; earlier ones are reconstructed (SPEC §7.3).
+- **Published through:** January 2027, using November 2026 CPI (336.04). Condor
+  falls about 0.4% during January because unadjusted prices fell in November.
+- **Every month, expect these emails from each environment:**
+  - On the CPI release day, mid-month: "Recorded CPI-U for ...". December 2026
+    CPI is expected on 2027-01-13; check the BLS schedule.
+  - On the 26th: "Published ..." for the next month. February 2027 values come on
+    2027-01-26.
+- **Sometimes:** "BLS pull OK through the GitHub backup" (nothing to do).
+- **Anything titled "Action needed"** needs a look (see "Resolving alerts").
 - **Known quirks:** a single failed BLS request is logged, not emailed. BLS
   refuses Cloudflare's shared addresses at busy times (HTTP 429, "Requests Per
   Second Limit Exceeded"), especially on CPI release mornings; the Worker retries
@@ -258,6 +254,8 @@ If the form answers "not available right now", the secret or the email settings
 are missing; check the `deploy` run's warnings.
 
 ## Setting the launch date
+
+Done in both environments; it cannot be run again. Kept as a record.
 
 The launch date (SPEC §7.3) is the first date whose value is "published". From
 then on every value is permanent. The `set-launch-date` workflow writes it, and
