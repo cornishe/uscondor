@@ -78,10 +78,17 @@ jobs:
             '{seriesid: ["CUUR0000SA0"], startyear: $from, endyear: $to, registrationkey: $k}' > request.json
           code=$(curl -sS -A "$ua" -o bls.json -w '%{http_code}' --retry 4 --retry-delay 30 \
             -H 'Content-Type: application/json' --data-binary @request.json \
-            https://api.bls.gov/publicAPI/v2/timeseries/data/)
+            https://api.bls.gov/publicAPI/v2/timeseries/data/) || true
           rm request.json
           if [ "$code" != 200 ] || [ "$(jq -r .status bls.json 2>/dev/null)" != REQUEST_SUCCEEDED ]; then
-            echo "::error::BLS answered HTTP $code from GitHub too: $(head -c 300 bls.json)"; exit 1
+            touch bls.json
+            echo "::error::BLS answered HTTP $code from GitHub too: $(head -c 300 bls.json)"
+            # Tell the Worker, which logs the failure and emails the operator.
+            jq -n --arg m "GitHub got HTTP $code: $(head -c 200 bls.json | tr -cd '[:print:]')" \
+              '{status: "RELAY_FAILED", message: [$m]}' > failed.json
+            curl -sS -A "$ua" -X POST -H "Authorization: Bearer $INGEST_TOKEN" \
+              -H 'Content-Type: application/json' --data-binary @failed.json "$URL" || true
+            exit 1
           fi
           echo "BLS reply: $(wc -c < bls.json) bytes"
 

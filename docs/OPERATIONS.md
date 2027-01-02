@@ -117,15 +117,19 @@ the timer alone is not enough. For each environment the workflow:
    daily job on it: stores it in R2, logs it in `source_pulls` (marked
    "relayed by GitHub Actions"), records or queues new values, and publishes.
 
-On a bad morning you get two emails: the Worker's "BLS request failed ... the
-backup pull from GitHub has been started", then "Today's BLS pull came through
-the GitHub backup". If the second one doesn't come within the hour, look at the
-`bls-relay` run in the Actions tab.
+**Emails.** When the Worker starts the backup, no alert is sent. What you get:
 
-If BLS refuses GitHub too, the run fails and shows as failed in the Actions tab.
-GitHub emails failures of a scheduled workflow only to whoever last changed its
-schedule, which may not be the owner, so don't count on that email. The
-Worker's own failure email from the 18:45 UTC run still arrives as before.
+- **The backup worked:** one "BLS pull OK through the GitHub backup" email.
+  Nothing to do.
+- **BLS refused GitHub too:** a "Needs attention" email. The workflow reports
+  the failure to the Worker, which logs it and sends the alert.
+- **The backup never ran or never reported back:** the 05:05 UTC run (just after
+  midnight in New York) alerts if the day ended with no successful pull.
+- **The Worker could not start the backup:** a "Needs attention" email at once.
+
+A failed run also shows as failed in the Actions tab. GitHub emails failures of
+a scheduled workflow only to whoever last changed its schedule, which may not be
+the owner, so don't count on that email.
 To pull right away (for example, after a morning of 429s), run Actions →
 `bls-relay` → Run workflow.
 
